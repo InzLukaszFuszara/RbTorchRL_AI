@@ -1,0 +1,124 @@
+# RbTorchRL_AI
+
+Gem `rbtorchrl_ai` to port biblioteki [TorchRL](https://github.com/pytorch/rl) do Ruby. Obliczenia wykonuje gem
+[rbtorch_ai](https://rubygems.org/gems/rbtorch_ai), czyli Ruby na LibTorch.
+
+Wersja 0.1.0 zawiera kompletną ścieżkę uczenia ze wzmocnieniem na CPU: od środowiska do wytrenowanej polityki.
+Nie jest to jeszcze cały TorchRL. Kolejne części opisuje [ROADMAP.md](ROADMAP.md).
+
+## Instalacja
+
+Potrzebujesz Ruby 3.1 lub nowszego i LibTorch 2.15.0. Najpierw zainstaluj rbtorch_ai według
+[instrukcji dla Linuksa](https://github.com/InzLukaszFuszara/RbTorch_AI/blob/main/BUILDING_LINUX.md) albo
+[dla Windows](https://github.com/InzLukaszFuszara/RbTorch_AI/blob/main/BUILDING_WINDOWS.md). Gem nie jest jeszcze
+opublikowany na rubygems.org, więc zbuduj go z repozytorium:
+
+```sh
+gem build rbtorchrl_ai.gemspec
+gem install rbtorchrl_ai-0.1.0.gem
+```
+
+## Pierwsze kroki
+
+```ruby
+require 'rbtorchrl_ai'
+
+RL = RbTorchRLAI
+
+env = RL::Envs::TransformedEnv.new(RL::Envs::CartPoleEnv.new(batch_size: [4], seed: 0),
+                                   RL::Envs::StepCounter.new(max_steps: 200))
+network = RL::Modules::MLP.new(in_features: 4, out_features: 2, num_cells: [64])
+policy = RL::Modules::QValueActor.new(network, spec: env.action_spec)
+
+data = env.rollout(50, policy: policy, break_when_any_done: false)
+p data.batch_size             # [4, 50]
+p data[:next, :reward].sizes  # [4, 50, 1]
+
+loss = RL::Objectives::DQNLoss.new(policy, double_dqn: true)
+optimizer = RbTorchAI::Optim::Adam.new(loss.parameters, lr: 1e-3)
+updater = RL::Objectives::SoftUpdate.new(loss, tau: 0.005)
+buffer = RL::Data::ReplayBuffer.new(storage: RL::Data::LazyTensorStorage.new(10_000), batch_size: 32)
+buffer.extend(data.flatten)
+
+losses = loss.call(buffer.sample)
+optimizer.zero_grad
+loss.total(losses).backward
+optimizer.step
+updater.step
+```
+
+Używaj skrótu `RL`, a nie `include RbTorchRLAI`: Ruby od wersji 3.2 ma własną klasę `Data`, która przesłania
+moduł `RbTorchRLAI::Data`.
+
+Pełne przykłady z pętlą uczenia są w katalogu [examples](examples). Tabela podaje wyniki jednego przebiegu na jednym
+wątku CPU. Inne ziarno daje inny wynik, a DQN waha się najbardziej.
+
+| Przykład | Kroki środowiska | Czas | Wynik po uczeniu |
+| --- | --- | --- | --- |
+| `ruby -Ilib examples/ppo_cartpole.rb` | 100 000 | 42 s | średnio 500 z 500 kroków w epizodzie |
+| `ruby -Ilib examples/dqn_cartpole.rb` | 40 000 | 71 s | średnio 360 z 500 kroków w epizodzie |
+| `ruby -Ilib examples/sac_pendulum.rb` | 10 000 | 75 s | średnia suma nagród -218, losowa polityka -1134 |
+
+## Zakres wersji 0.1.0
+
+| Moduł | Zawartość |
+| --- | --- |
+| `TensorDict` | zagnieżdżone klucze, indeksowanie, zmiana kształtu, `stack`, `cat`, zapis na dysk |
+| `Data` | specyfikacje: `Unbounded`, `Bounded`, `Categorical`, `OneHot`, `MultiCategorical`, `MultiOneHot`, `Binary`, `Composite`; `ReplayBuffer` i `PrioritizedReplayBuffer`; próbkowanie losowe, bez zwracania, priorytetowe i fragmentami trajektorii; `MultiStep` |
+| `Envs` | `PendulumEnv`, `CartPoleEnv`, `SerialEnv`, `GymLikeEnv` (dla obiektów z interfejsem Gymnasium), `TransformedEnv` i 18 transformacji, `check_env_specs`, `step_mdp` |
+| `Modules` | `MLP`, `ConvNet`, `DuelingMLP`, `NoisyLinear`, `Actor`, `ValueOperator`, `ProbabilisticActor`, `QValueActor`; rozkłady `IndependentNormal`, `TanhNormal`, `Categorical`, `OneHotCategorical`, `Delta`; eksploracja epsilon-zachłanna, gaussowska i Ornsteina-Uhlenbecka |
+| `Objectives` | DQN i Double DQN, DDPG, TD3, TD3+BC, SAC, dyskretny SAC, IQL, REINFORCE, A2C, PPO (podstawowe, z obcinaniem, z karą KL), BC; estymatory TD(0), TD(1), TD(lambda), GAE i V-trace; `SoftUpdate`, `HardUpdate` |
+| `Collectors`, `Trainers`, `Record` | `Collector`, `Trainer` ze zdarzeniami i zapisem stanu, `CSVLogger`, `ConsoleLogger` |
+
+## Własna sieć
+
+Funkcje straty z siecią docelową kopiują przekazaną sieć. Podklasa `RbTorchAI::Nn::Module` musi więc zapamiętać
+argumenty konstruktora:
+
+```ruby
+class Network < RbTorchAI::Nn::Module
+  extend RbTorchRLAI::Modules::Rebuildable
+
+  def initialize(width)
+    super('Network')
+    @layer = register_module('layer', RbTorchAI::Nn::LinearImpl.new(4, width))
+  end
+
+  def forward(input) = @layer.forward(input)
+end
+```
+
+## Zgodność z TorchRL
+
+Plik `test/fixtures/torchrl.json` zawiera wyniki oryginalnego TorchRL 0.15.0 z torch 2.15.0. Testy porównują z nim
+17 wariantów funkcji straty (wartości, gradienty wszystkich wag i priorytety), estymatory wartości, rozkłady,
+`MultiStep` i `PendulumEnv`. Dopuszczalna różnica wynosi 1e-4, a dla `MultiStep` i wahadła 1e-5.
+
+Świadome różnice:
+
+- Klucze to symbole, a zagnieżdżone klucze podaje się po przecinku: `td[:next, :reward]`.
+- Funkcje straty mają zawsze sieci docelowe (`delay_value`, `delay_actor`, `delay_qvalue` w TorchRL). Wyłączyć je
+  można tylko w `DQNLoss`.
+- `MultiStep` przenosi znaczniki `done` i `terminated` z ostatniego zsumowanego kroku. TorchRL zostawia znaczniki
+  kroku początkowego, przez co cel może uwzględnić wartość stanu po końcu epizodu.
+- `KLPENPPOLoss` liczy gradient z tą samą wagą `beta`, co wartość straty. TorchRL zmienia `beta` w miejscu przed
+  `backward`, więc gradient korzysta już z nowej wagi.
+- `explained_variance` i `ESS` w PPO dotyczą całej partii, a nie tylko pierwszego wymiaru.
+- Domyślnym sposobem wyboru akcji jest losowanie. Ocenę polityki obejmij blokiem
+  `Modules.with_exploration_type(:deterministic) { ... }`.
+- `CartPoleEnv` nie ma odpowiednika w TorchRL, który korzysta z Gymnasium. Równania i progi są takie jak w `CartPole-v1`.
+
+## Rozwój
+
+```sh
+bundle install
+bundle exec rake            # testy i RuboCop
+```
+
+Dane wzorcowe odtworzysz poleceniem `python3 -B tools/torchrl_reference.py test/fixtures/torchrl.json` po instalacji
+pakietów `torch==2.15.0`, `torchrl==0.15.0` i `tensordict==0.15.7`.
+
+## Licencja
+
+Kod: GPL-3.0-only ([LICENSES/GPL-3.0-only.txt](LICENSES/GPL-3.0-only.txt)). Projekt jest pochodną TorchRL, którego
+licencja MIT znajduje się w [LICENSES/TorchRL-MIT.txt](LICENSES/TorchRL-MIT.txt).

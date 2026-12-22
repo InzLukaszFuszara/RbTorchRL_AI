@@ -66,10 +66,20 @@ module RbTorchRLAI
 
       def advance
         input = @current.clone(recurse: false)
-        acted = policy && frames >= @init_random_frames ? policy.call(input) : env.rand_action(input)
+        acted = frames < @init_random_frames || policy.nil? ? random_step(input) : policy.call(input)
         full, @current = env.step_and_maybe_reset(acted)
         @frames += @width
         full.set(%i[collector traj_ids], trajectory_ids(full.get(%i[next done])))
+      end
+
+      # Losowa akcja. Pozostałe wyniki polityki to zera, dzięki czemu wszystkie partie mają te same wpisy.
+      def random_step(input)
+        return env.rand_action(input) unless policy
+
+        before = input.clone(recurse: false)
+        output = policy.call(input)
+        output.each_leaf { |key, value| output.set(key, T.zeros_like(value)) unless value.equal?(before.get(key, nil)) }
+        env.rand_action(output)
       end
 
       # Numery trajektorii kroku; zakończone trajektorie otrzymują potem nowe numery.

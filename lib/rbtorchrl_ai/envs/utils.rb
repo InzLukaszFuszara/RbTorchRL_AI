@@ -25,7 +25,7 @@ module RbTorchRLAI
 
     # Sprawdza zgodność środowiska z jego specyfikacjami. Zwraca true albo zgłasza ArgumentError.
     # Nazwa pochodzi z TorchRL.
-    # rubocop:disable Naming/PredicateMethod
+    # rubocop:disable-next Naming/PredicateMethod
     def check_env_specs(env, steps: 3)
       data = env.rollout(steps, break_when_any_done: false)
       time = env.batch_size.size
@@ -34,7 +34,6 @@ module RbTorchRLAI
       end
       true
     end
-    # rubocop:enable Naming/PredicateMethod
 
     def check_entry(data, key, spec, batch, time)
       raise ArgumentError, "Entry #{key.inspect} declared in the specs is missing" unless data.key?(key)

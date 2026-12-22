@@ -12,6 +12,11 @@ module RbTorchRLAI
       T.tensor(value, dtype: dtype || infer_dtype(value))
     end
 
+    # Ziarno z globalnego generatora LibTorch, dzięki czemu RbTorchAI.manual_seed ustala cały przebieg.
+    def random_seed
+      T.randint(2**31, [1]).item
+    end
+
     # Typ tensora dla liczby, wartości logicznej lub (zagnieżdżonej) tablicy.
     def infer_dtype(value)
       flat = value.is_a?(Array) ? value.flatten : [value]

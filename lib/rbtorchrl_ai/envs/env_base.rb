@@ -15,7 +15,7 @@ module RbTorchRLAI
         @done_spec = Data::Composite.new(DONE_KEYS.to_h { |key| [key, Data::Binary.new(shape: @batch_size + [1])] },
                                          shape: @batch_size)
         @reward_spec = Data::Unbounded.new(shape: @batch_size + [1])
-        self.seed = seed || (Random.new_seed % (2**31))
+        self.seed = seed || Ops.random_seed
       end
 
       # Ustawia ziarno generatora liczb losowych środowiska.

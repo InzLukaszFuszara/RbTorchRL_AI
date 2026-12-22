@@ -12,7 +12,7 @@ module RbTorchRLAI
         @base_env = base_env
         @transform = Compose.new(*transforms)
         super(batch_size: base_env.batch_size, seed: 0)
-        base_env.seed = Random.new_seed % (2**31) if base_env.generator.nil?
+        base_env.seed = Ops.random_seed if base_env.generator.nil?
         @transform.parent = self
         refresh_specs
       end

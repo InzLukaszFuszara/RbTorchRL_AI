@@ -28,10 +28,12 @@ class TrainingTest < TorchTest
 
   def test_collector_options
     env = cart_pole(batch_size: [])
-    policy = ->(dict) { dict.set(:action, T.tensor(1)) }
+    policy = ->(dict) { dict.set(:action, T.tensor(1)).set(:extra, T.tensor(5.0)) }
     source = collector(env, policy, frames_per_batch: 8, init_random_frames: 8,
                                     postproc: ->(batch) { batch.set(:marked, T.ones([8])) })
-    assert_includes to_a(source.collect[:action]), 0
+    random = source.collect
+    assert_includes to_a(random[:action]), 0
+    assert_equal [0.0] * 8, to_a(random[:extra])
     batch = source.collect
     assert_equal [1] * 8, to_a(batch[:action])
     assert batch.key?(:marked)
@@ -82,6 +84,14 @@ class TrainingTest < TorchTest
     assert_match(/^\[40\] loss: /, output.string)
     assert_match(/episode_reward: 5/, output.string)
     assert_raises(ArgumentError) { trainer.on(:magic) { nil } }
+  end
+
+  def test_manual_seed_makes_training_reproducible
+    first, second = Array.new(2) do
+      T.manual_seed(5)
+      dqn_trainer.train.loss.parameters.first.detach.clone
+    end
+    assert_close first, second
   end
 
   def test_trainer_clears_the_buffer

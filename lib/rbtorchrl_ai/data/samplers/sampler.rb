@@ -7,7 +7,7 @@ module RbTorchRLAI
       attr_accessor :random
 
       def initialize(seed: nil)
-        @random = seed ? Random.new(seed) : Random.new
+        @random = Random.new(seed || Ops.random_seed)
       end
 
       def sample(_storage, _batch_size)
