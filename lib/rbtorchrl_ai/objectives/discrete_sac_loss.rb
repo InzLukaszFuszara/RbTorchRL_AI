@@ -45,9 +45,7 @@ module RbTorchRLAI
       def qvalue_loss(dict)
         target = bootstrap(dict, next_value(dict))
         values = action_values(qvalue_networks, dict)
-        action = dict.get(tensor_keys[:action])
-        predicted = Objectives.select_action_value(@action_space, action.expand([values.size(0)] + action.sizes),
-                                                   values)
+        predicted = select_values(values, dict, @action_space)
         store_priority(dict, (predicted - target).abs)
         reduce(ensemble_loss(predicted, target), dict)
       end

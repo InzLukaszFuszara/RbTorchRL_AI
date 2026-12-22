@@ -14,7 +14,7 @@ module RbTorchRLAI
         super(actor_network, qvalue_network, **options)
         raise ArgumentError, 'Pass either action_spec or bounds' unless action_spec.nil? ^ bounds.nil?
 
-        @spec = action_spec || Data::Bounded.new(low: bounds.first, high: bounds.last)
+        @low, @high = Objectives.action_bounds(action_spec || Data::Bounded.new(low: bounds.first, high: bounds.last))
         @policy_noise = policy_noise
         @noise_clip = noise_clip
         @target_actor_network = create_target(actor_network)
@@ -52,7 +52,7 @@ module RbTorchRLAI
           following = target_actor_network.call(Envs.step_mdp(dict))
           action = following.get(tensor_keys[:action])
           noise = (T.randn_like(action) * @policy_noise).clamp(-@noise_clip, @noise_clip)
-          action = T.minimum(T.maximum(action + noise, @spec.low), @spec.high)
+          action = T.minimum(T.maximum(action + noise, @low), @high)
           state_action_values(target_qvalue_networks, following, action).amin([0])
         end
       end

@@ -42,6 +42,11 @@ module RbTorchRLAI
       end
     end
 
+    # Granice jednej akcji [low, high], bez wymiarów wsadu środowiska, w którym powstał opis.
+    def action_bounds(spec)
+      [spec.low, spec.high].map { |bound| bound.dim > 1 ? bound.flatten(0, -2).select(0, 0) : bound }
+    end
+
     # Standaryzacja do średniej 0 i odchylenia 1.
     def standardize(tensor, eps: 1e-6)
       (tensor - tensor.mean) / tensor.std.clamp_min(eps)

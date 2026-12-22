@@ -47,5 +47,19 @@ module RbTorchRLAI
         reduce(ensemble_loss(predicted, target), dict)
       end
     end
+
+    # IQL dla akcji dyskretnych. Sieci wartości zwracają :action_value dla każdej akcji.
+    class DiscreteIQLLoss < IQLLoss
+      def initialize(actor_network, qvalue_network, value_network, action_space: :categorical, **options)
+        super(actor_network, qvalue_network, value_network, **options)
+        @action_space = action_space
+      end
+
+      private
+
+      def state_action_values(networks, dict, _action = nil)
+        select_values(evaluate(networks, dict, :action_value), dict, @action_space)
+      end
+    end
   end
 end

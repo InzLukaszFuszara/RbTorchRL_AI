@@ -3,7 +3,7 @@
 Gem `rbtorchrl_ai` to port biblioteki [TorchRL](https://github.com/pytorch/rl) do Ruby. Obliczenia wykonuje gem
 [rbtorch_ai](https://rubygems.org/gems/rbtorch_ai), czyli Ruby na LibTorch.
 
-Wersja 0.1.0 zawiera kompletną ścieżkę uczenia ze wzmocnieniem na CPU: od środowiska do wytrenowanej polityki.
+Gem zawiera kompletną ścieżkę uczenia ze wzmocnieniem na CPU: od środowiska do wytrenowanej polityki.
 Nie jest to jeszcze cały TorchRL. Kolejne części opisuje [ROADMAP.md](ROADMAP.md).
 
 ## Instalacja
@@ -15,7 +15,7 @@ opublikowany na rubygems.org, więc zbuduj go z repozytorium:
 
 ```sh
 gem build rbtorchrl_ai.gemspec
-gem install rbtorchrl_ai-0.1.0.gem
+gem install rbtorchrl_ai-0.2.0.gem
 ```
 
 ## Pierwsze kroki
@@ -57,17 +57,19 @@ wątku CPU. Inne ziarno daje inny wynik, a DQN waha się najbardziej.
 | --- | --- | --- | --- |
 | `ruby -Ilib examples/ppo_cartpole.rb` | 100 000 | 42 s | średnio 500 z 500 kroków w epizodzie |
 | `ruby -Ilib examples/dqn_cartpole.rb` | 40 000 | 71 s | średnio 360 z 500 kroków w epizodzie |
+| `ruby -Ilib examples/c51_cartpole.rb` | 40 000 | 79 s | średnio 500 z 500 kroków w epizodzie |
 | `ruby -Ilib examples/sac_pendulum.rb` | 10 000 | 75 s | średnia suma nagród -218, losowa polityka -1134 |
+| `ruby -Ilib examples/crossq_pendulum.rb` | 10 000 | 105 s | średnia suma nagród -129 |
 
-## Zakres wersji 0.1.0
+## Zakres
 
 | Moduł | Zawartość |
 | --- | --- |
 | `TensorDict` | zagnieżdżone klucze, indeksowanie, zmiana kształtu, `stack`, `cat`, zapis na dysk |
 | `Data` | specyfikacje: `Unbounded`, `Bounded`, `Categorical`, `OneHot`, `MultiCategorical`, `MultiOneHot`, `Binary`, `Composite`; `ReplayBuffer` i `PrioritizedReplayBuffer`; próbkowanie losowe, bez zwracania, priorytetowe i fragmentami trajektorii; `MultiStep` |
 | `Envs` | `PendulumEnv`, `CartPoleEnv`, `SerialEnv`, `GymLikeEnv` (dla obiektów z interfejsem Gymnasium), `TransformedEnv` i 18 transformacji, `check_env_specs`, `step_mdp` |
-| `Modules` | `MLP`, `ConvNet`, `DuelingMLP`, `NoisyLinear`, `Actor`, `ValueOperator`, `ProbabilisticActor`, `QValueActor`; rozkłady `IndependentNormal`, `TanhNormal`, `Categorical`, `OneHotCategorical`, `Delta`; eksploracja epsilon-zachłanna, gaussowska i Ornsteina-Uhlenbecka |
-| `Objectives` | DQN i Double DQN, DDPG, TD3, TD3+BC, SAC, dyskretny SAC, IQL, REINFORCE, A2C, PPO (podstawowe, z obcinaniem, z karą KL), BC; estymatory TD(0), TD(1), TD(lambda), GAE i V-trace; `SoftUpdate`, `HardUpdate` |
+| `Modules` | `MLP`, `ConvNet`, `DuelingMLP`, `NoisyLinear`, `BatchRenorm1d`, `Actor`, `ValueOperator`, `ProbabilisticActor`, `QValueActor`, `DistributionalQValueActor`; rozkłady `IndependentNormal`, `TanhNormal`, `TruncatedNormal`, `Ordinal`, `Composite`, `Categorical`, `OneHotCategorical`, `Delta`; eksploracja epsilon-zachłanna, gaussowska i Ornsteina-Uhlenbecka |
+| `Objectives` | DQN, Double DQN i C51, DDPG, TD3, TD3+BC, SAC, dyskretny SAC, REDQ, CrossQ, TQC, CQL i IQL (także dla akcji dyskretnych), REINFORCE, A2C, PPO (podstawowe, z obcinaniem, z karą KL), BC; estymatory TD(0), TD(1), TD(lambda), GAE i V-trace; `SoftUpdate`, `HardUpdate` |
 | `Collectors`, `Trainers`, `Record` | `Collector`, `Trainer` ze zdarzeniami i zapisem stanu, `CSVLogger`, `ConsoleLogger` |
 
 ## Własna sieć
@@ -91,7 +93,7 @@ end
 ## Zgodność z TorchRL
 
 Plik `test/fixtures/torchrl.json` zawiera wyniki oryginalnego TorchRL 0.15.0 z torch 2.15.0. Testy porównują z nim
-17 wariantów funkcji straty (wartości, gradienty wszystkich wag i priorytety), estymatory wartości, rozkłady,
+26 wariantów funkcji straty (wartości, gradienty wszystkich wag i priorytety), estymatory wartości, rozkłady,
 `MultiStep` i `PendulumEnv`. Dopuszczalna różnica wynosi 1e-4, a dla `MultiStep` i wahadła 1e-5.
 
 Świadome różnice:
@@ -103,6 +105,10 @@ Plik `test/fixtures/torchrl.json` zawiera wyniki oryginalnego TorchRL 0.15.0 z t
   kroku początkowego, przez co cel może uwzględnić wartość stanu po końcu epizodu.
 - `KLPENPPOLoss` liczy gradient z tą samą wagą `beta`, co wartość straty. TorchRL zmienia `beta` w miejscu przed
   `backward`, więc gradient korzysta już z nowej wagi.
+- `DiscreteCQLLoss` liczy cel siecią docelową. TorchRL 0.15 ją tworzy, ale jej nie używa.
+- `BatchRenorm1d` kończy zwiększanie poprawki po `warmup_steps`. W TorchRL licznik rośnie dalej i poprawka staje się
+  za duża.
+- `CQLLoss#total` dodaje jedną ze strat aktora: `loss_actor` albo, przy `behavior_cloning = true`, `loss_actor_bc`.
 - `explained_variance` i `ESS` w PPO dotyczą całej partii, a nie tylko pierwszego wymiaru.
 - Domyślnym sposobem wyboru akcji jest losowanie. Ocenę polityki obejmij blokiem
   `Modules.with_exploration_type(:deterministic) { ... }`.
