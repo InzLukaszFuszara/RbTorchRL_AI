@@ -15,7 +15,7 @@ opublikowany na rubygems.org, więc zbuduj go z repozytorium:
 
 ```sh
 gem build rbtorchrl_ai.gemspec
-gem install rbtorchrl_ai-0.3.0.gem
+gem install rbtorchrl_ai-0.4.0.gem
 ```
 
 ## Pierwsze kroki
@@ -61,6 +61,7 @@ wątku CPU. Inne ziarno daje inny wynik, a DQN waha się najbardziej.
 | `ruby -Ilib examples/sac_pendulum.rb` | 10 000 | 75 s | średnia suma nagród -218, losowa polityka -1134 |
 | `ruby -Ilib examples/crossq_pendulum.rb` | 10 000 | 105 s | średnia suma nagród -129 |
 | `ruby -Ilib examples/recurrent_ppo_cartpole.rb` | 100 000 | 54 s | bez prędkości w obserwacji: średnio 500 z 500 kroków, a sieć bez pamięci 42 |
+| `ruby -Ilib examples/dqn_pixels_catch.rb` | 20 000 | 29 s | z obrazu: 100% złapanych piłek, losowa polityka 24% |
 
 ## Zakres
 
@@ -68,7 +69,7 @@ wątku CPU. Inne ziarno daje inny wynik, a DQN waha się najbardziej.
 | --- | --- |
 | `TensorDict` | zagnieżdżone klucze, indeksowanie, zmiana kształtu, `stack`, `cat`, zapis na dysk |
 | `Data` | specyfikacje: `Unbounded`, `Bounded`, `Categorical`, `OneHot`, `MultiCategorical`, `MultiOneHot`, `Binary`, `Composite`; `ReplayBuffer` i `PrioritizedReplayBuffer`; próbkowanie losowe, bez zwracania, priorytetowe i fragmentami trajektorii; `MultiStep`, `BurnInTransform` |
-| `Envs` | `PendulumEnv`, `CartPoleEnv`, `SerialEnv`, `GymLikeEnv` (dla obiektów z interfejsem Gymnasium), `TransformedEnv` i 19 transformacji, `check_env_specs`, `step_mdp` |
+| `Envs` | `PendulumEnv`, `CartPoleEnv`, `TicTacToeEnv`, `CatchEnv` (obserwacja jest obrazem), `SerialEnv`, `GymLikeEnv` (dla obiektów z interfejsem Gymnasium), `TransformedEnv` i 38 transformacji, `check_env_specs`, `step_mdp` |
 | `Modules` | `MLP`, `ConvNet`, `DuelingMLP`, `NoisyLinear`, `LSTMModule`, `GRUModule`, `BatchRenorm1d`, `Actor`, `ValueOperator`, `ProbabilisticActor`, `QValueActor`, `DistributionalQValueActor`; rozkłady `IndependentNormal`, `TanhNormal`, `TruncatedNormal`, `Ordinal`, `Composite`, `Categorical`, `OneHotCategorical`, `Delta`; eksploracja epsilon-zachłanna, gaussowska i Ornsteina-Uhlenbecka |
 | `Objectives` | DQN, Double DQN i C51, DDPG, TD3, TD3+BC, SAC, dyskretny SAC, REDQ, CrossQ, TQC, CQL i IQL (także dla akcji dyskretnych), REINFORCE, A2C, PPO (podstawowe, z obcinaniem, z karą KL), BC; estymatory TD(0), TD(1), TD(lambda), GAE i V-trace; `SoftUpdate`, `HardUpdate` |
 | `Collectors`, `Trainers`, `Record` | `Collector`, `split_trajectories`, `Trainer` ze zdarzeniami i zapisem stanu, `CSVLogger`, `ConsoleLogger` |
@@ -116,8 +117,8 @@ w buforze całe sekwencje (`Trainer` z `flatten: false`), a off-policy losują f
 
 Plik `test/fixtures/torchrl.json` zawiera wyniki oryginalnego TorchRL 0.15.0 z torch 2.15.0. Testy porównują z nim
 26 wariantów funkcji straty (wartości, gradienty wszystkich wag i priorytety), estymatory wartości, rozkłady,
-LSTM i GRU w obu trybach, rekurencyjne PPO, `split_trajectories`, `MultiStep` i `PendulumEnv`. Dopuszczalna różnica
-wynosi 1e-4, a dla `MultiStep` i wahadła 1e-5.
+LSTM i GRU w obu trybach, rekurencyjne PPO, `split_trajectories`, transformacje obrazów i akcji, `TicTacToeEnv`,
+`MultiStep` i `PendulumEnv`. Dopuszczalna różnica wynosi 1e-4, a dla `MultiStep` i wahadła 1e-5.
 
 Świadome różnice:
 
@@ -136,6 +137,11 @@ wynosi 1e-4, a dla `MultiStep` i wahadła 1e-5.
 - Estymatory wartości same włączają tryb sekwencji sieci rekurencyjnych. W TorchRL robią to tylko funkcje straty.
 - `BurnInTransform` zostawia zapisany stan, gdy po rozgrzewce zaczyna się nowy epizod. TorchRL wpisuje tam stan
   poprzedniego epizodu.
+- Transformacje obrazów przyjmują rozmiar w kolejności wysokość, szerokość. `Resize(w, h)` i `Crop(w, h)` w TorchRL
+  traktują pierwszą liczbę jako wysokość mimo nazwy `w`.
+- `TicTacToeEnv` ma jedną nagrodę z perspektywy gracza 0: 1 za wygraną i -1 za przegraną.
+- `Reward2GoTransform` wywołuje się na danych, np. jako `postproc` kolektora. W TorchRL działa przy zapisie do bufora.
+- `RandomTruncationTransform` losuje nową granicę także przy pełnym resecie, a nie tylko częściowym.
 - Domyślnym sposobem wyboru akcji jest losowanie. Ocenę polityki obejmij blokiem
   `Modules.with_exploration_type(:deterministic) { ... }`.
 - `CartPoleEnv` nie ma odpowiednika w TorchRL, który korzysta z Gymnasium. Równania i progi są takie jak w `CartPole-v1`.
@@ -148,7 +154,7 @@ bundle exec rake            # testy i RuboCop
 ```
 
 Dane wzorcowe odtworzysz poleceniem `python3 -B tools/torchrl_reference.py test/fixtures/torchrl.json` po instalacji
-pakietów `torch==2.15.0`, `torchrl==0.15.0` i `tensordict==0.15.7`.
+pakietów `torch==2.15.0`, `torchrl==0.15.0`, `tensordict==0.15.7` i `pillow` oraz `torchvision==0.29.2` z opcją `--no-deps`.
 
 ## Licencja
 

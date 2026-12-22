@@ -49,5 +49,26 @@ module RbTorchRLAI
         dict
       end
     end
+
+    # Zostawia tylko wskazane wpisy obserwacji, nagrodę i wpisy końca epizodu.
+    #
+    # Zachowaj też wpisy stanu, z których korzysta samo środowisko, np. :state w CartPoleEnv.
+    class SelectTransform < Transform
+      def initialize(*selected)
+        super()
+        @selected = Keys.list(selected)
+      end
+
+      def transform_observation_spec(spec)
+        spec.each_leaf.map { |key, _| key }.each { |key| spec.delete(key) unless @selected.include?(key) }
+        spec
+      end
+
+      private
+
+      def transform_entries(dict)
+        dict.select(*@selected, :reward, *DONE_KEYS, strict: false)
+      end
+    end
   end
 end

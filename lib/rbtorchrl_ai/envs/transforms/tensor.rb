@@ -34,10 +34,13 @@ module RbTorchRLAI
       private
 
       def transform_spec(spec)
-        return unbounded_like(spec, shape: new_shape(spec)) unless spec.is_a?(Data::Bounded)
+        dtype = output_dtype(spec)
+        return unbounded_like(spec, shape: new_shape(spec), dtype: dtype) unless spec.is_a?(Data::Bounded)
 
-        Data::Bounded.new(low: apply_transform(spec.low), high: apply_transform(spec.high), dtype: spec.dtype)
+        Data::Bounded.new(low: apply_transform(spec.low), high: apply_transform(spec.high), dtype: dtype)
       end
+
+      def output_dtype(spec) = spec.dtype
 
       def new_shape(spec)
         apply_transform(spec.zero).sizes

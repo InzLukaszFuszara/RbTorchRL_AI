@@ -48,9 +48,13 @@ module RbTorchRLAI
         [dict, reset(following.set(RESET_KEY, done))]
       end
 
-      # Dodaje losową akcję.
+      # Wpis z maską dozwolonych akcji albo nil.
+      def action_mask_key = nil
+
+      # Dodaje losową akcję, zgodną z maską ze słownika.
       def rand_action(dict = TensorDict.new({}, batch_size))
-        dict.set(:action, action_spec.rand)
+        mask = dict.get(action_mask_key, nil) if action_mask_key
+        dict.set(:action, mask ? action_spec.masked_rand(mask) : action_spec.rand)
       end
 
       def rand_step(dict = reset)

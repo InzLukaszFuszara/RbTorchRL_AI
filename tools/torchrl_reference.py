@@ -1,7 +1,7 @@
 """Zapisuje wyniki oryginalnej biblioteki TorchRL, z którymi porównują się testy Ruby.
 
 Użycie: python3 -B tools/torchrl_reference.py test/fixtures/torchrl.json
-Wymaga: pip install torch==2.15.0 torchrl==0.15.0 tensordict
+Wymaga: pip install torch==2.15.0 torchrl==0.15.0 tensordict pillow; pip install --no-deps torchvision==0.29.2
 
 Szum losowy (torch.normal, randn_like, uniform_) jest zastąpiony zerami, a testy Ruby robią to samo, więc wyniki
 metod losowych (SAC, TD3) można porównać bezpośrednio. Wagi sieci docelowych to połowa wag uczonych.
@@ -16,7 +16,8 @@ from tensordict.nn import NormalParamExtractor, TensorDictModule, TensorDictSequ
 from torch import nn
 from torch.distributions.utils import _standard_normal  # noqa: F401
 from torchrl.data import Bounded, MultiStep, OneHot
-from torchrl.envs import PendulumEnv
+from torchrl.envs import PendulumEnv, TicTacToeEnv, TransformedEnv
+from torchrl.envs import transforms as tr
 from torchrl.collectors.utils import split_trajectories
 from torchrl.envs.transforms import BurnInTransform
 from torchrl.modules import (Actor, BatchRenorm1d, DistributionalQValueActor, GRUModule, IndependentNormal, LSTMModule,
@@ -286,6 +287,57 @@ def batch_renorm_case():
     return {"input": plain(torch.stack(batches)), "output": plain(torch.stack(outputs))}
 
 
+def image_cases():
+    """Transformacje obrazów; Resize, Crop i GrayScale korzystają z torchvision."""
+    image = torch.randint(0, 256, (2, 9, 12, 3), dtype=torch.uint8)
+    tensor = tr.ToTensorImage()._apply_transform(image)
+    pixels = image.permute(0, 3, 1, 2)
+    outputs = {"to_tensor": tensor, "gray": tr.GrayScale()._apply_transform(tensor),
+               "permute": tr.PermuteTransform([-2, -1, -3])._apply_transform(image),
+               "crop": tr.Crop(4, 5, top=2, left=3)._apply_transform(tensor),
+               "center_crop": tr.CenterCrop(4, 5)._apply_transform(tensor),
+               "resize_uint8": tr.Resize(5, 7)._apply_transform(pixels)}
+    for mode in ("bilinear", "bicubic", "nearest"):
+        outputs[f"resize_{mode}"] = tr.Resize(5, 7, interpolation=mode)._apply_transform(tensor)
+    outputs["enlarge"] = tr.Resize(13, 16)._apply_transform(tensor)
+    return {"input": plain(image), "output": plain({k: v.contiguous() for k, v in outputs.items()})}
+
+
+def action_cases():
+    """Akcje otrzymane przez środowisko z granicami -2 i 2."""
+    cases = {}
+    for name in ("median", "low", "high"):
+        sampling = getattr(tr.ActionDiscretizer.SamplingStrategy, name.upper())
+        env = TransformedEnv(PendulumEnv(), tr.ActionDiscretizer(5, sampling=sampling))
+        env.reset()
+        cases[f"discrete_{name}"] = [env.transform.inv(TensorDict({"action": torch.tensor([i])}))["action"].item()
+                                     for i in range(5)]
+    for name, normal in {"scaled": True, "scaled_unit": False}.items():
+        env = TransformedEnv(PendulumEnv(), tr.ActionScaling(standard_normal=normal))
+        env.reset()
+        cases[name] = [env.transform.inv(TensorDict({"action": torch.tensor([v])}))["action"].item()
+                       for v in (0.0, 0.25, 1.0)]
+    return cases
+
+
+def tic_tac_toe_cases():
+    """Wygrana gracza 0, wygrana gracza 1, przekątna i remis."""
+    games = [[0, 3, 1, 4, 2], [0, 3, 1, 4, 8, 5], [2, 0, 4, 1, 6], [0, 1, 2, 4, 3, 5, 7, 6, 8]]
+    cases = []
+    for game in games:
+        env = TicTacToeEnv()
+        state, steps = env.reset(), []
+        for action in game:
+            state["action"] = torch.tensor(action)
+            following = env.step(state)["next"]
+            steps.append({"board": following["board"].flatten().tolist(), "mask": following["mask"].tolist(),
+                          "turn": following["turn"].item(), "done": following["done"].item(),
+                          "reward": following["player0", "reward"].item() - following["player1", "reward"].item()})
+            state = following.exclude("player0", "player1")
+        cases.append({"actions": game, "steps": steps})
+    return cases
+
+
 def recurrent_data(states):
     """Przejścia z początkami epizodów wewnątrz sekwencji i zapisanymi stanami sieci."""
     is_init = torch.zeros(BATCH, TIME, 1, dtype=torch.bool)
@@ -412,6 +464,7 @@ def main():
                                                                                 **ensemble_cases(), **discrete_cases()}}
     result["batch_renorm"] = batch_renorm_case()
     result["recurrent"] = recurrent_cases()
+    result["images"], result["actions"], result["tic_tac_toe"] = image_cases(), action_cases(), tic_tac_toe_cases()
     with open(sys.argv[1], "w", encoding="utf-8") as file:
         json.dump(result, file)
 

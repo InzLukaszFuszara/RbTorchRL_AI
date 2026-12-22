@@ -19,6 +19,9 @@ module RbTorchRLAI
         raise ArgumentError, "in_keys and out_keys differ in size: #{@in_keys.inspect}, #{@out_keys.inspect}"
       end
 
+      # Wpis z maską dozwolonych akcji, z którego korzysta EnvBase#rand_action.
+      def action_mask_key = nil
+
       # Przekształca słownik (np. próbkę z bufora) i zwraca ten sam obiekt.
       def call(dict)
         transform_entries(dict)
@@ -94,6 +97,8 @@ module RbTorchRLAI
         transforms << transform
         self
       end
+
+      def action_mask_key = transforms.filter_map(&:action_mask_key).last
 
       def call(dict) = transforms.inject(dict) { |result, transform| transform.call(result) }
       def reset(dict, fresh) = transforms.inject(fresh) { |result, transform| transform.reset(dict, result) }

@@ -15,7 +15,7 @@ Każda wersja jest gotowa, gdy:
 | [0.1.0](#010--pełna-ścieżka-uczenia) | Pełna ścieżka uczenia | gotowa |
 | [0.2.0](#020--pozostałe-metody-off-policy) | Pozostałe metody off-policy | gotowa |
 | [0.3.0](#030--sieci-rekurencyjne-i-trajektorie) | Sieci rekurencyjne i trajektorie | gotowa |
-| [0.4.0](#040--obrazy-i-kolejne-transformacje) | Obrazy i kolejne transformacje | planowana |
+| [0.4.0](#040--obrazy-i-kolejne-transformacje) | Obrazy i kolejne transformacje | gotowa |
 | [0.5.0](#050--równoległe-zbieranie-danych) | Równoległe zbieranie danych | planowana |
 | [0.6.0](#060--uczenie-offline-i-duże-bufory) | Uczenie offline i duże bufory | planowana |
 | [0.7.0](#070--wiele-agentów) | Wiele agentów | planowana |
@@ -55,12 +55,12 @@ Każda wersja jest gotowa, gdy:
 
 ## 0.4.0 – obrazy i kolejne transformacje
 
-- [ ] `ToTensorImage`, `Resize`, `Crop`, `CenterCrop`, `GrayScale`, `PermuteTransform`
-- [ ] `ActionMask`, `ActionDiscretizer`, `ActionScaling`, `NoopResetEnv`, `EndOfLifeTransform`
-- [ ] `TargetReturn`, `Reward2GoTransform`, `BinarizeReward`, `SelectTransform`, `ClipTransform`
-- [ ] `TrajCounter`, `RandomTruncationTransform`, `FiniteTensorDictCheck`
-- [ ] Środowiska `TicTacToeEnv` i prosta gra z obrazem jako obserwacją
-- [ ] Przykład: DQN uczący się z obrazu
+- [x] `ToTensorImage`, `Resize`, `Crop`, `CenterCrop`, `GrayScale`, `PermuteTransform`
+- [x] `ActionMask`, `ActionDiscretizer`, `ActionScaling`, `NoopResetEnv`, `EndOfLifeTransform`
+- [x] `TargetReturn`, `Reward2GoTransform`, `BinarizeReward`, `SelectTransform`, `ClipTransform`
+- [x] `TrajCounter`, `RandomTruncationTransform`, `FiniteTensorDictCheck`
+- [x] Środowiska `TicTacToeEnv` i `CatchEnv` z obrazem jako obserwacją
+- [x] Przykład: DQN uczący się z obrazu
 
 ## 0.5.0 – równoległe zbieranie danych
 

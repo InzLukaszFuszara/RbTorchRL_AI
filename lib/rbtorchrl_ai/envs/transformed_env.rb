@@ -30,6 +30,10 @@ module RbTorchRLAI
         self
       end
 
+      def action_mask_key
+        transform.action_mask_key || base_env.action_mask_key
+      end
+
       def reset_env(dict)
         transform.reset(dict, with_done(base_env.reset_env(dict)))
       end
