@@ -32,14 +32,14 @@ module RbTorchRLAI
         @current = envs.each_with_index.map do |env, index|
           next @current[index] if mask && @current && !mask[index].any.item
 
-          env.reset(mask ? partial(dict, mask, index) : nil)
+          mask ? own_entries(env.reset(partial(dict, mask, index))) : first_reset(env)
         end
         TensorDict.stack(@current)
       end
 
       def step_env(dict)
         results = envs.each_with_index.map { |env, index| env.step(dict[index]).get(:next) }
-        @current = results.map { |result| result.exclude(:reward) }
+        @current = results.map { |result| own_entries(result) }
         TensorDict.stack(results)
       end
 
@@ -48,6 +48,15 @@ module RbTorchRLAI
       end
 
       private
+
+      # Wpisy zwracane przez reset środowiska, bez nagrody i wyników polityki.
+      def own_entries(dict)
+        @keys ? dict.select(*@keys, strict: false) : dict.exclude(:reward)
+      end
+
+      def first_reset(env)
+        env.reset.tap { |fresh| @keys = fresh.leaf_keys }
+      end
 
       def partial(dict, mask, index)
         dict.exclude(RESET_KEY)[index].set(RESET_KEY, mask[index])

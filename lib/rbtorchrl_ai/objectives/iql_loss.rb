@@ -40,7 +40,7 @@ module RbTorchRLAI
       end
 
       def qvalue_loss(dict)
-        next_value = T::NoGradGuard.new { state_value(Envs.step_mdp(dict)) }
+        next_value = T::NoGradGuard.new { state_value(Objectives.next_states(dict)) }
         target = bootstrap(dict, next_value)
         predicted = state_action_values(qvalue_networks, dict)
         store_priority(dict, (predicted - target).square)

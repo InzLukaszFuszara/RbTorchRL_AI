@@ -52,7 +52,7 @@ module RbTorchRLAI
 
       def next_value(dict)
         T::NoGradGuard.new do
-          following = Envs.step_mdp(dict)
+          following = Objectives.next_states(dict)
           probs = actor_network.dist(following).probs
           values = action_values(target_qvalue_networks, following).amin([0])
           (probs * (values - (log_of(probs) * alpha))).sum([-1])

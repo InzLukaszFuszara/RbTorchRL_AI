@@ -46,7 +46,7 @@ module RbTorchRLAI
 
       def next_value(dict)
         T::NoGradGuard.new do
-          following = Envs.step_mdp(dict)
+          following = Objectives.next_states(dict)
           target = target_network.call(following.clone(recurse: false))
           next target.get(:chosen_action_value) unless @double_dqn
 

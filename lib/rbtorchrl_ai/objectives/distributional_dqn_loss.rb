@@ -44,7 +44,7 @@ module RbTorchRLAI
       # Rozkład celu rzutowany na atomy sieci.
       def target_probs(dict)
         T::NoGradGuard.new do
-          following = Envs.step_mdp(dict)
+          following = Objectives.next_states(dict)
           action = value_network.call(following.clone(recurse: false)).get(:action)
           next_probs = chosen(target_network.call(following).get(:action_value).exp, value_network.action_index(action))
           support = value_network.support

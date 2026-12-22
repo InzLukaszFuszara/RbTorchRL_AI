@@ -32,9 +32,10 @@ module RbTorchRLAI
         merge_reset(dict, fresh, mask)
       end
 
-      # Wykonuje akcję i dodaje do słownika wpis :next.
+      # Wykonuje akcję i dodaje do słownika wpis :next. Wpisy zapisane w :next przez politykę, np. stan sieci
+      # rekurencyjnej, zostają, jeśli środowisko nie zwraca wpisów o tych samych nazwach.
       def step(dict)
-        dict.set(:next, with_done(step_env(dict)))
+        dict.set(:next, keep_preset(dict, with_done(step_env(dict))))
       end
 
       # Wykonuje krok i zwraca parę: pełny słownik oraz słownik wejściowy następnego kroku (po ewentualnym resecie).
@@ -120,6 +121,11 @@ module RbTorchRLAI
         truncated = dict.get(:truncated) { flags }
         done = done ? done | truncated : terminated | truncated
         dict.set(:done, done).set(:terminated, terminated).set(:truncated, truncated)
+      end
+
+      def keep_preset(dict, following)
+        dict.get(:next, nil)&.each_leaf { |key, value| following.set(key, value) unless following.key?(key) }
+        following
       end
 
       def flags

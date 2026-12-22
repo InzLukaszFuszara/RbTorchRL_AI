@@ -1,5 +1,20 @@
 # Zmiany
 
+## 0.3.0
+
+Niewydana na rubygems.org.
+
+- `LSTMModule` i `GRUModule` z resetem stanu na granicy epizodów oraz `Modules.with_recurrent_mode`. Funkcje straty
+  i estymatory wartości przetwarzają sieci rekurencyjne na całych sekwencjach.
+- `TensorDictPrimer`, `BurnInTransform`, `Collectors.split_trajectories` i `PrioritizedSliceSampler`.
+- `SliceSampler` oznacza początek fragmentu wpisem `:is_init`.
+- Elementem bufora może być cała sekwencja; `Trainer` ma opcję `flatten`.
+- Środowisko zachowuje wpisy, które polityka zapisała w `:next`.
+- `TensorDictSequential` zakończony `QValueActor` działa jako sieć `DQNLoss`. `TensorDict#narrow`.
+- Naprawione: `parameters` podaje wagi wspólne dla aktora i krytyka raz, a nie dwa razy.
+- Naprawione: `SliceSampler` pamięta po wczytaniu bufora z dysku, gdzie zaczynają się najstarsze dane.
+- Naprawione: częściowy reset `SerialEnv` ze środowiskami o niepustym wsadzie, gdy polityka zapisuje własne wpisy.
+
 ## 0.2.0
 
 Niewydana na rubygems.org.

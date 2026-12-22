@@ -17,7 +17,10 @@ from torch import nn
 from torch.distributions.utils import _standard_normal  # noqa: F401
 from torchrl.data import Bounded, MultiStep, OneHot
 from torchrl.envs import PendulumEnv
-from torchrl.modules import (Actor, BatchRenorm1d, DistributionalQValueActor, IndependentNormal, MaskedCategorical, MLP,
+from torchrl.collectors.utils import split_trajectories
+from torchrl.envs.transforms import BurnInTransform
+from torchrl.modules import (Actor, BatchRenorm1d, DistributionalQValueActor, GRUModule, IndependentNormal, LSTMModule,
+                             MaskedCategorical, MLP, set_recurrent_mode,
                              ProbabilisticActor, QValueActor, TanhNormal, TruncatedNormal, ValueOperator)
 from torchrl.modules.distributions import OneHotCategorical, Ordinal
 from torchrl import objectives as obj
@@ -283,6 +286,75 @@ def batch_renorm_case():
     return {"input": plain(torch.stack(batches)), "output": plain(torch.stack(outputs))}
 
 
+def recurrent_data(states):
+    """Przejścia z początkami epizodów wewnątrz sekwencji i zapisanymi stanami sieci."""
+    is_init = torch.zeros(BATCH, TIME, 1, dtype=torch.bool)
+    is_init[0, 2] = is_init[1, 0] = is_init[1, 3] = is_init[1, 5] = True
+    data = transitions(continuous_actions(), {"action_log_prob": torch.randn(BATCH, TIME) * 0.3 - 2,
+                                              "is_init": is_init})
+    data["next", "is_init"] = torch.zeros_like(is_init)
+    data["next", "done"][..., :-1, :] = is_init[..., 1:, :]
+    data["next", "terminated"] = data["next", "done"].clone()
+    for key, size in states.items():
+        data[key] = torch.randn(BATCH, TIME, *size)
+        data["next", key] = torch.randn(BATCH, TIME, *size)
+    return data
+
+
+def recurrent_cases():
+    keys = {"in_key": "observation", "out_key": "features"}
+    lstm = {"recurrent_state_h": (2, 5), "recurrent_state_c": (2, 5)}
+    modules = {"lstm": (LSTMModule(OBS, 5, num_layers=2, **keys), lstm),
+               "gru": (GRUModule(OBS, 5, num_layers=2, **keys), {"recurrent_state": (2, 5)}),
+               "gru_bidirectional": (GRUModule(OBS, 5, bidirectional=True, **keys), {"recurrent_state": (2, 5)})}
+    cases = {}
+    for name, (module, states) in modules.items():
+        data = recurrent_data(states)
+        case = {"weights": [plain(p) for p in module.parameters()], "input": plain(data)}
+        for mode in (True, False):
+            with set_recurrent_mode(mode), torch.no_grad():
+                out = module(data.clone())
+            case["sequence" if mode else "steps"] = plain(out.select("features", *[("next", key) for key in states]))
+        with torch.no_grad(), set_recurrent_mode(True):
+            case["burn_in"] = plain(BurnInTransform([module], burn_in=2)(data.clone()).select(*states))
+        cases[name] = case
+
+    loss = recurrent_ppo()
+    data = recurrent_data({"actor_h": (1, 5), "actor_c": (1, 5), "critic_state": (1, 5)})
+    nets = [loss.actor_network_params, loss.critic_network_params]
+    parameters = [p for net in nets for p in net.values(True, True)]
+    case = {"input": plain(data)}
+    with set_recurrent_mode(True):
+        loss.value_estimator(data, params=loss.critic_network_params, target_params=loss.target_critic_network_params)
+    case["advantage"] = plain(data["advantage"])
+    out = loss(data)
+    grads = torch.autograd.grad(sum(v for k, v in out.items() if k.startswith("loss_")), parameters)
+    case["losses"] = plain({k: v for k, v in out.items() if k.startswith("loss_")})
+    named = [k for net in nets for k in net.keys(True, True)]
+    case["weights"] = {str(i) + "." + ".".join(k): plain(p) for i, (k, p) in enumerate(zip(named, parameters))}
+    case["grads"] = {str(i) + "." + ".".join(k): plain(g) for i, (k, g) in enumerate(zip(named, grads))}
+    cases["ppo"] = case
+
+    data = recurrent_data({})
+    cases["split"] = {"input": plain(data), "output": plain(split_trajectories(data.clone()))}
+    return cases
+
+
+def recurrent_ppo():
+    lstm = LSTMModule(OBS, 5, in_keys=["observation", "actor_h", "actor_c"],
+                      out_keys=["features", ("next", "actor_h"), ("next", "actor_c")])
+    head = TensorDictModule(nn.Sequential(nn.Linear(5, 2 * ACT), NormalParamExtractor()), in_keys=["features"],
+                            out_keys=["loc", "scale"])
+    actor = ProbabilisticActor(TensorDictSequential(lstm, head), in_keys=["loc", "scale"],
+                               distribution_class=IndependentNormal, return_log_prob=True)
+    gru = GRUModule(OBS, 5, in_keys=["observation", "critic_state"],
+                    out_keys=["critic_features", ("next", "critic_state")])
+    value = TensorDictSequential(gru, ValueOperator(nn.Linear(5, 1), in_keys=["critic_features"]))
+    loss = obj.ClipPPOLoss(actor, value, clip_epsilon=0.1)
+    loss.make_value_estimator(obj.ValueEstimators.GAE, gamma=0.9, lmbda=0.8, deactivate_vmap=True)
+    return loss
+
+
 def policy_cases():
     gae = (obj.ValueEstimators.GAE, {"gamma": 0.9, "lmbda": 0.8})
     names = ["actor_network", "critic_network"]
@@ -339,6 +411,7 @@ def main():
               "distributions": distributions, "data": no_noise_after, "losses": {**value_cases(), **policy_cases(),
                                                                                 **ensemble_cases(), **discrete_cases()}}
     result["batch_renorm"] = batch_renorm_case()
+    result["recurrent"] = recurrent_cases()
     with open(sys.argv[1], "w", encoding="utf-8") as file:
         json.dump(result, file)
 

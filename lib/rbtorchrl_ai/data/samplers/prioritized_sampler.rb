@@ -31,11 +31,8 @@ module RbTorchRLAI
 
       def sample(storage, batch_size)
         check_not_empty(storage)
-        total = @sums.query(0, storage.size)
-        lowest = @minima.query(0, storage.size)
-        indices = Array.new(batch_size) { [@sums.scan(random.rand * total), storage.size - 1].min }
-        weights = indices.map { |index| (@sums[index] / lowest)**-beta }
-        [indices, { priority_weight: T.tensor(weights, dtype: :float32) }]
+        indices = draw(@sums, storage.size, batch_size)
+        [indices, { priority_weight: T.tensor(weights(indices, storage.size), dtype: :float32) }]
       end
 
       # Nowe elementy otrzymują największy dotychczasowy priorytet, więc zostaną szybko użyte.
@@ -69,6 +66,17 @@ module RbTorchRLAI
       end
 
       private
+
+      # Pozycje wylosowane proporcjonalnie do wartości drzewa.
+      def draw(tree, size, count)
+        total = tree.query(0, size)
+        Array.new(count) { [tree.scan(random.rand * total), size - 1].min }
+      end
+
+      def weights(indices, size)
+        lowest = @minima.query(0, size)
+        indices.map { |index| (@sums[index] / lowest)**-beta }
+      end
 
       def check_priorities(indices, priorities)
         unless indices.size == priorities.size

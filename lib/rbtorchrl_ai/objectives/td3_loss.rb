@@ -49,7 +49,7 @@ module RbTorchRLAI
 
       def next_value(dict)
         T::NoGradGuard.new do
-          following = target_actor_network.call(Envs.step_mdp(dict))
+          following = target_actor_network.call(Objectives.next_states(dict))
           action = following.get(tensor_keys[:action])
           noise = (T.randn_like(action) * @policy_noise).clamp(-@noise_clip, @noise_clip)
           action = T.minimum(T.maximum(action + noise, @low), @high)

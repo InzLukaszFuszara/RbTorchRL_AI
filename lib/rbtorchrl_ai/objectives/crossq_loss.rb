@@ -37,7 +37,7 @@ module RbTorchRLAI
       end
 
       def qvalue_loss(dict)
-        following = Envs.step_mdp(dict)
+        following = Objectives.next_states(dict)
         action, log_prob = T::NoGradGuard.new { actor_network.dist(following).rsample_and_log_prob }
         following.set(tensor_keys[:action], action)
         predicted, next_values = state_action_values(qvalue_networks, joined(dict, following)).chunk(2, 1)

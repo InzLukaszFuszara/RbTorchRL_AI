@@ -67,7 +67,7 @@ module RbTorchRLAI
       end
 
       def next_value(dict)
-        following = Envs.step_mdp(dict)
+        following = Objectives.next_states(dict)
         distribution = actor_network.dist(following)
         if @max_q_backup
           action = distribution.sample([@penalty[:samples]])
@@ -93,7 +93,7 @@ module RbTorchRLAI
       # Akcje losowe oraz akcje polityki w bieżącym i następnym stanie, z logarytmami gęstości.
       def sampled_actions(dict)
         T::NoGradGuard.new do
-          policy = [dict, Envs.step_mdp(dict)].map do |states|
+          policy = [dict, Objectives.next_states(dict)].map do |states|
             actor_network.dist(states).rsample_and_log_prob([@penalty[:samples]])
           end
           [uniform_actions(dict.get(tensor_keys[:action])), *policy]

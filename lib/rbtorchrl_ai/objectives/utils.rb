@@ -5,6 +5,15 @@ module RbTorchRLAI
   module Objectives
     module_function
 
+    # Słownik następnych stanów. W trybie sekwencji granice epizodów są tam, gdzie w bieżących stanach,
+    # więc stan sieci rekurencyjnej nie przechodzi między epizodami.
+    def next_states(dict)
+      following = Envs.step_mdp(dict)
+      return following unless dict.key?(:is_init) && following.key?(:is_init)
+
+      following.set(:is_init, following.get(:is_init) | dict.get(:is_init))
+    end
+
     # Odległość elementów: :l2, :l1 albo :smooth_l1.
     def distance_loss(first, second, type)
       unless first.sizes == second.sizes

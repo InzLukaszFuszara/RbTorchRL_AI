@@ -39,7 +39,7 @@ module RbTorchRLAI
 
       def quantile_targets(dict)
         T::NoGradGuard.new do
-          following = Envs.step_mdp(dict)
+          following = Objectives.next_states(dict)
           action, log_prob = actor_network.dist(following).rsample_and_log_prob
           values = state_action_values(target_qvalue_networks, following, action).movedim(0, -2).flatten(-2)
           kept = values.size(-1) - @dropped

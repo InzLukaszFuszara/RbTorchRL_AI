@@ -47,7 +47,7 @@ module RbTorchRLAI
       def next_value(dict)
         chosen = Ops.to_a(T.randperm(qvalue_networks.size)).first(@sub_sample_len)
         T::NoGradGuard.new do
-          following = Envs.step_mdp(dict)
+          following = Objectives.next_states(dict)
           action, log_prob = actor_network.dist(following).rsample_and_log_prob
           values = state_action_values(target_qvalue_networks.values_at(*chosen), following, action)
           [(values - (log_prob * alpha)).amin([0]), log_prob]
