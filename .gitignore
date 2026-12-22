@@ -1,0 +1,7 @@
+Gemfile.lock
+pkg/
+coverage/
+doc/
+logs/
+tmp/
+*.gem

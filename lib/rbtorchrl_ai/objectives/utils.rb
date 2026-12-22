@@ -1,0 +1,58 @@
+# frozen_string_literal: true
+
+module RbTorchRLAI
+  # Funkcje straty i estymatory wartości.
+  module Objectives
+    module_function
+
+    # Odległość elementów: :l2, :l1 albo :smooth_l1.
+    def distance_loss(first, second, type)
+      unless first.sizes == second.sizes
+        raise ArgumentError, "Tensors have different shapes: #{first.sizes.inspect} and #{second.sizes.inspect}"
+      end
+
+      functional = T::Nn::Functional
+      case type
+      when :l2 then functional.mse_loss(first, second, reduction: :none)
+      when :l1 then functional.l1_loss(first, second, reduction: :none)
+      when :smooth_l1 then functional.smooth_l1_loss(first, second, reduction: :none)
+      else raise ArgumentError, "Unknown loss function #{type.inspect}, expected :l2, :l1 or :smooth_l1"
+      end
+    end
+
+    # Redukcja :none, :mean albo :sum. Wagi z bufora priorytetowego dają średnią ważoną.
+    def reduce(loss, reduction, weights: nil)
+      weights = Ops.expand_right(weights, loss.sizes) if weights
+      weighted = weights ? loss * weights : loss
+      case reduction
+      when :none then weighted
+      when :sum then weighted.sum
+      when :mean then weights ? weighted.sum / weights.sum : loss.mean
+      else raise ArgumentError, "Unknown reduction #{reduction.inspect}, expected :none, :mean or :sum"
+      end
+    end
+
+    # Wartość wykonanej akcji: bez ostatniego wymiaru values.
+    def select_action_value(action_space, action, values)
+      if action_space == :one_hot
+        (values * action).sum([-1])
+      else
+        action = action.unsqueeze(-1) if action.dim < values.dim
+        values.gather(-1, action.to(:int64)).squeeze(-1)
+      end
+    end
+
+    # Standaryzacja do średniej 0 i odchylenia 1.
+    def standardize(tensor, eps: 1e-6)
+      (tensor - tensor.mean) / tensor.std.clamp_min(eps)
+    end
+
+    # Ogranicza zmianę wartości stanu do clip_value i wybiera gorszą ze strat. Zwraca też udział obcięć.
+    def clip_value_loss(old_value, value, target, loss, clip_value:, type:)
+      change = value - old_value
+      clipped = change.clamp(-clip_value, clip_value)
+      fraction = change.detach.ne(clipped.detach).to(value.dtype).mean
+      [T.maximum(loss, distance_loss(target, old_value + clipped, type)), fraction]
+    end
+  end
+end

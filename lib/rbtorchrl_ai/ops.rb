@@ -1,0 +1,119 @@
+# frozen_string_literal: true
+
+module RbTorchRLAI
+  # Pomocnicze operacje na tensorach wspólne dla całego gema.
+  module Ops
+    module_function
+
+    # Zamienia wartość Ruby na tensor: Float daje float32, Integer int64, true i false bool.
+    def as_tensor(value, dtype: nil)
+      return dtype ? value.to(dtype) : value if value.is_a?(T::Tensor)
+
+      T.tensor(value, dtype: dtype || infer_dtype(value))
+    end
+
+    # Typ tensora dla liczby, wartości logicznej lub (zagnieżdżonej) tablicy.
+    def infer_dtype(value)
+      flat = value.is_a?(Array) ? value.flatten : [value]
+      return :float32 if flat.empty?
+      return :bool if flat.all? { |item| [true, false].include?(item) }
+
+      flat.all?(Integer) ? :int64 : :float32
+    end
+
+    # Zagnieżdżona tablica Ruby z elementami tensora (liczba dla tensora 0-wymiarowego).
+    def to_a(tensor)
+      return tensor.item if tensor.dim.zero?
+
+      flat = flat_values(tensor)
+      tensor.sizes.drop(1).reverse.inject(flat) { |values, size| slices(values, size, tensor) }
+    end
+
+    # Elementy tensora jako płaska tablica Ruby.
+    def flat_values(tensor)
+      tensor = tensor.detach.cpu
+      return tensor.to_bytes(dtype: :uint8).unpack('C*').map(&:positive?) if tensor.dtype == :bool
+      return tensor.to_bytes(dtype: :float64).unpack('d*') if tensor.is_floating_point
+
+      tensor.to_bytes(dtype: :int64).unpack('q*')
+    end
+
+    # Dodaje wymiary z prawej strony i rozszerza tensor do kształtu shape.
+    def expand_right(tensor, shape)
+      tensor = tensor.unsqueeze(-1) while tensor.dim < shape.size
+      tensor.expand(shape)
+    end
+
+    # Element wybrany według warunku, z warunkiem rozszerzonym z prawej strony.
+    def where_right(condition, on_true, on_false)
+      T.where(expand_right(condition, on_false.sizes), on_true, on_false)
+    end
+
+    # Pobiera elementy pierwszego wymiaru: Integer usuwa wymiar, pozostałe indeksy go zachowują.
+    def index(tensor, idx)
+      case idx
+      when Integer then tensor.select(0, wrap(idx, tensor.size(0)))
+      when Range then tensor.narrow(0, *range_bounds(idx, tensor.size(0)))
+      when Array then T.index(tensor, [as_tensor(idx, dtype: infer_index_dtype(idx))])
+      when T::Tensor then T.index(tensor, [idx])
+      else raise TypeError, "Unsupported index: #{idx.class}"
+      end
+    end
+
+    # Zapisuje wartość pod indeksem pierwszego wymiaru.
+    def index_set(tensor, idx, value)
+      value = value.to(tensor.dtype)
+      return index(tensor, idx).copy_(value) if idx.is_a?(Integer) || idx.is_a?(Range)
+
+      idx = as_tensor(idx, dtype: infer_index_dtype(idx)) if idx.is_a?(Array)
+      tensor.index_put_([idx], value)
+    end
+
+    # Kształt po zastosowaniu indeksu do pierwszego wymiaru.
+    def indexed_shape(shape, idx)
+      raise IndexError, 'Cannot index a scalar batch' if shape.empty?
+
+      index(T.empty([shape.first, 0]), idx).sizes[0...-1] + shape.drop(1)
+    end
+
+    # Początek i długość zakresu dla wymiaru o rozmiarze size.
+    def range_bounds(range, size)
+      first = from_end(range.begin || 0, size)
+      last = from_end(range.end || -1, size)
+      last -= 1 if range.end && range.exclude_end?
+      raise IndexError, "Range #{range} is out of bounds for size #{size}" unless (0..size).cover?(first)
+
+      [first, [[last, size - 1].min - first + 1, 0].max]
+    end
+
+    # Ujemne wymiary liczone od końca.
+    def wrap(position, size)
+      wrapped = position.negative? ? position + size : position
+      raise IndexError, "Index #{position} is out of bounds for size #{size}" unless (0...size).cover?(wrapped)
+
+      wrapped
+    end
+
+    # Suma ostatnich count wymiarów.
+    def sum_rightmost(tensor, count)
+      count.zero? ? tensor : tensor.flatten(-count, -1).sum([-1])
+    end
+
+    def slices(values, size, tensor)
+      return Array.new(tensor.size(0)) { [] } if size.zero?
+
+      values.each_slice(size).to_a
+    end
+    private_class_method :slices
+
+    def from_end(position, size)
+      position.negative? ? position + size : position
+    end
+    private_class_method :from_end
+
+    def infer_index_dtype(values)
+      infer_dtype(values) == :bool ? :bool : :int64
+    end
+    private_class_method :infer_index_dtype
+  end
+end

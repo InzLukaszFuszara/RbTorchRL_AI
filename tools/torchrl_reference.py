@@ -1,0 +1,279 @@
+"""Zapisuje wyniki oryginalnej biblioteki TorchRL, z którymi porównują się testy Ruby.
+
+Użycie: python3 -B tools/torchrl_reference.py test/fixtures/torchrl.json
+Wymaga: pip install torch==2.15.0 torchrl==0.15.0 tensordict
+
+Szum losowy (torch.normal, randn_like) jest zastąpiony zerami, a testy Ruby robią to samo, więc wyniki
+metod losowych (SAC, TD3) można porównać bezpośrednio. Wagi sieci docelowych to połowa wag uczonych.
+"""
+import json
+import sys
+
+import torch
+import torchrl
+from tensordict import TensorDict
+from tensordict.nn import NormalParamExtractor, TensorDictModule, TensorDictSequential
+from torch import nn
+from torch.distributions.utils import _standard_normal  # noqa: F401
+from torchrl.data import Bounded, MultiStep, OneHot
+from torchrl.envs import PendulumEnv
+from torchrl.modules import (Actor, IndependentNormal, MaskedCategorical, MLP, ProbabilisticActor, QValueActor,
+                             TanhNormal, ValueOperator)
+from torchrl.modules.distributions import OneHotCategorical
+from torchrl import objectives as obj
+from torchrl.objectives.value import functional as vf
+
+OBS, ACT, N = 3, 2, 4
+BATCH, TIME = 2, 6
+
+
+def no_noise():
+    """Zastępuje losowy szum zerami."""
+    torch.distributions.normal._standard_normal = lambda shape, dtype, device: torch.zeros(
+        shape, dtype=dtype, device=device)
+    torch.randn_like = lambda x, **kw: torch.zeros_like(x)
+
+
+def plain(value):
+    if isinstance(value, torch.Tensor):
+        return {"dtype": str(value.dtype).replace("torch.", ""), "shape": list(value.shape),
+                "data": value.detach().reshape(-1).tolist()}
+    if hasattr(value, "items"):
+        return {k: plain(v) for k, v in value.items()}
+    return value
+
+
+def mlp(inputs, outputs):
+    return MLP(in_features=inputs, out_features=outputs, num_cells=[8], activation_class=nn.Tanh)
+
+
+def weights(params):
+    """Wagi pod nazwami warstw MLP, np. 0.weight."""
+    flat = params.flatten_keys(".")
+    return {k.split("module.")[-1]: v for k, v in sorted(flat.items())}
+
+
+def nets(loss, names):
+    out = {}
+    for name in names:
+        params = getattr(loss, f"{name}_params")
+        count = params.batch_size[0] if params.batch_size else None
+        if count is None:
+            out[name] = [(weights(params.data), weights(params.apply(lambda p: p.grad)))]
+        else:
+            grads = params.apply(lambda p: p.grad)
+            out[name] = [(weights(params.data[i]), weights(grads[i])) for i in range(count)]
+    return out
+
+
+def clean(items):
+    return {k: v for k, v in items.items() if v is not None and not k.startswith("_")}
+
+
+def halve_targets(loss, names):
+    for name in names:
+        target = getattr(loss, f"target_{name}_params")
+        target.data.apply_(lambda t: t.mul_(0.5))
+
+
+def run(loss, data, names, targets=(), estimator=None):
+    if estimator:
+        kind, hp = estimator
+        loss.make_value_estimator(kind, **hp)
+    before = data.clone()
+    halve_targets(loss, targets)
+    out = loss(data)
+    total = sum(v for k, v in out.items() if k.startswith("loss"))
+    total.backward()
+    result = {"input": plain(before), "output": plain(out), "networks": {}}
+    for name, items in nets(loss, names).items():
+        result["networks"][name] = [{"weights": plain(clean(w)), "grads": plain(clean(g))} for w, g in items]
+    if "td_error" in data.keys():
+        result["priority"] = plain(data["td_error"])
+    if getattr(loss, "log_alpha", None) is not None and loss.log_alpha.grad is not None:
+        result["log_alpha_grad"] = plain(loss.log_alpha.grad)
+    return result
+
+
+def transitions(action, extra=None):
+    done = torch.zeros(BATCH, TIME, 1, dtype=torch.bool)
+    done[0, 2] = done[1, 4] = True
+    terminated = done.clone()
+    terminated[1, 4] = False
+    data = {"observation": torch.randn(BATCH, TIME, OBS), "action": action,
+            "next": {"observation": torch.randn(BATCH, TIME, OBS), "reward": torch.randn(BATCH, TIME, 1),
+                     "done": done, "terminated": terminated}}
+    data.update(extra or {})
+    return TensorDict(data, [BATCH, TIME])
+
+
+def functional_cases():
+    data = transitions(torch.zeros(BATCH, TIME, ACT))
+    value, nxt = torch.randn(BATCH, TIME, 1), torch.randn(BATCH, TIME, 1)
+    log_pi, log_mu = torch.randn(BATCH, TIME, 1) - 1, torch.randn(BATCH, TIME, 1) - 1
+    reward, done, term = data["next", "reward"], data["next", "done"], data["next", "terminated"]
+    args = (value, nxt, reward, done, term)
+    gae = vf.generalized_advantage_estimate(0.9, 0.8, *args)
+    vtrace = vf.vtrace_advantage_estimate(0.9, log_pi, log_mu, *args)
+    return {
+        "input": plain({"value": value, "next_value": nxt, "reward": reward, "done": done, "terminated": term,
+                        "log_pi": log_pi, "log_mu": log_mu}),
+        "output": plain({
+            "gae_advantage": gae[0], "gae_target": gae[1],
+            "td0": vf.td0_return_estimate(0.9, nxt, reward, term),
+            "td1": vf.td1_return_estimate(0.9, nxt, reward, done, term),
+            "td_lambda": vf.td_lambda_return_estimate(0.9, 0.8, nxt, reward, done, term),
+            "vtrace_advantage": vtrace[0], "vtrace_target": vtrace[1],
+            "reward2go": vf.reward2go(reward, done, 0.9)})}
+
+
+def distribution_cases():
+    loc, scale = torch.randn(5, ACT), torch.rand(5, ACT) + 0.2
+    value = torch.rand(5, ACT) * 3 - 1.5
+    tanh = TanhNormal(loc, scale, low=-2.0, high=2.0)
+    squashed = TanhNormal(loc, scale, low=-2.0, high=2.0, tanh_loc=True)
+    normal = IndependentNormal(loc, scale)
+    logits = torch.randn(5, N)
+    mask = torch.rand(5, N) > 0.3
+    mask[:, 0] = True
+    masked = MaskedCategorical(logits=logits, mask=mask)
+    one_hot = OneHotCategorical(logits=logits)
+    index = torch.zeros(5, dtype=torch.long)
+    extracted = NormalParamExtractor()(torch.cat([loc, scale], -1))
+    other = IndependentNormal(loc * 0.5, scale + 0.3)
+    return {
+        "input": plain({"loc": loc, "scale": scale, "value": value, "logits": logits, "mask": mask}),
+        "output": plain({
+            "tanh_log_prob": tanh.log_prob(value), "tanh_deterministic": tanh.deterministic_sample,
+            "tanh_loc_log_prob": squashed.log_prob(value),
+            "normal_log_prob": normal.log_prob(value), "normal_entropy": normal.entropy(),
+            "normal_kl": torch.distributions.kl_divergence(normal, other),
+            "masked_log_prob": masked.log_prob(index),
+            "categorical_entropy": one_hot.entropy(), "categorical_log_prob": one_hot.log_prob(one_hot.mode),
+            "extracted_loc": extracted[0], "extracted_scale": extracted[1]})}
+
+
+def gaussian_actor(dist=TanhNormal, log_prob=True):
+    net = nn.Sequential(mlp(OBS, 2 * ACT), NormalParamExtractor())
+    module = TensorDictModule(net, in_keys=["observation"], out_keys=["loc", "scale"])
+    return ProbabilisticActor(module, in_keys=["loc", "scale"], distribution_class=dist, return_log_prob=log_prob)
+
+
+def qnet():
+    return ValueOperator(mlp(OBS + ACT, 1), in_keys=["observation", "action"])
+
+
+def critic():
+    return ValueOperator(mlp(OBS, 1), in_keys=["observation"])
+
+
+def one_hot_actions():
+    return torch.nn.functional.one_hot(torch.randint(N, (BATCH, TIME)), N).bool()
+
+
+def continuous_actions():
+    return torch.rand(BATCH, TIME, ACT) * 1.8 - 0.9
+
+
+def q_actor():
+    return QValueActor(mlp(OBS, N), in_keys=["observation"], spec=OneHot(N))
+
+
+def value_cases():
+    td = obj.ValueEstimators
+    gamma = {"gamma": 0.9}
+    weight = {"priority_weight": torch.rand(BATCH, TIME) + 0.1}
+    cases = {}
+    for name, double in (("dqn", False), ("double_dqn", True)):
+        cases[name] = run(obj.DQNLoss(q_actor(), action_space="one-hot", double_dqn=double),
+                          transitions(one_hot_actions()), ["value_network"], ["value_network"], (td.TD0, gamma))
+    cases["dqn_weighted"] = run(obj.DQNLoss(q_actor(), action_space="one-hot"),
+                                transitions(one_hot_actions(), weight), ["value_network"], ["value_network"],
+                                (td.TD0, gamma))
+    cases["dqn_td_lambda"] = run(obj.DQNLoss(q_actor(), action_space="one-hot"), transitions(one_hot_actions()),
+                                 ["value_network"], ["value_network"], (td.TDLambda, {"gamma": 0.9, "lmbda": 0.8}))
+    actor = Actor(nn.Sequential(mlp(OBS, ACT), nn.Tanh()), in_keys=["observation"])
+    both = ["actor_network", "value_network"]
+    cases["ddpg"] = run(obj.DDPGLoss(actor, qnet(), loss_function="l2", delay_actor=True, delay_value=True),
+                        transitions(continuous_actions()), both, both, (td.TD0, gamma))
+    pair = ["actor_network", "qvalue_network"]
+    for name, cls in (("td3", obj.TD3Loss), ("td3_bc", obj.TD3BCLoss)):
+        actor = Actor(nn.Sequential(mlp(OBS, ACT), nn.Tanh()), in_keys=["observation"])
+        cases[name] = run(cls(actor, qnet(), bounds=(-1.0, 1.0), delay_actor=True, delay_qvalue=True),
+                          transitions(continuous_actions()), pair, pair, (td.TD0, gamma))
+    cases["sac"] = run(obj.SACLoss(gaussian_actor(), qnet(), alpha_init=0.5, target_entropy=-2.0),
+                       transitions(continuous_actions()), pair, ["qvalue_network"], (td.TD0, gamma))
+    net = TensorDictModule(mlp(OBS, N), in_keys=["observation"], out_keys=["logits"])
+    actor = ProbabilisticActor(net, in_keys=["logits"], distribution_class=OneHotCategorical)
+    qvalue = TensorDictModule(mlp(OBS, N), in_keys=["observation"], out_keys=["action_value"])
+    cases["discrete_sac"] = run(
+        obj.DiscreteSACLoss(actor, qvalue, action_space="one-hot", num_actions=N, alpha_init=0.5, target_entropy=0.7,
+                            loss_function="smooth_l1"),
+        transitions(one_hot_actions()), pair, ["qvalue_network"], (td.TD0, gamma))
+    cases["iql"] = run(obj.IQLLoss(gaussian_actor(), qnet(), critic(), expectile=0.7, temperature=3.0,
+                                   loss_function="smooth_l1"),
+                       transitions(continuous_actions()), [*pair, "value_network"], ["qvalue_network"],
+                       (td.TD0, gamma))
+    return cases
+
+
+def policy_cases():
+    gae = (obj.ValueEstimators.GAE, {"gamma": 0.9, "lmbda": 0.8})
+    names = ["actor_network", "critic_network"]
+
+    def data(actor):
+        old = {"action_log_prob": torch.randn(BATCH, TIME) * 0.3 - 2,
+               "loc": torch.randn(BATCH, TIME, ACT) * 0.5, "scale": torch.rand(BATCH, TIME, ACT) + 0.5}
+        return transitions(continuous_actions(), old)
+
+    options = {
+        "a2c": (obj.A2CLoss, {"loss_critic_type": "l2"}),
+        "ppo": (obj.PPOLoss, {}),
+        "clip_ppo": (obj.ClipPPOLoss, {"clip_epsilon": 0.1, "normalize_advantage": True}),
+        "clip_ppo_value": (obj.ClipPPOLoss, {"clip_value": 0.2, "critic_coeff": 0.5}),
+        # TorchRL zmienia beta w miejscu przed backward, więc gradient używa już nowej wartości. increment=1 to wyłącza.
+        "kl_ppo": (obj.KLPENPPOLoss, {"beta": 0.7, "increment": 1.0}),
+        "reinforce": (obj.ReinforceLoss, {}),
+    }
+    cases = {}
+    for name, (cls, kwargs) in options.items():
+        actor = gaussian_actor(IndependentNormal)
+        batch = data(actor)
+        if "clip_value" in kwargs:
+            # GAE nadpisuje state_value, więc obcinanie wartości wymaga przewagi policzonej wcześniej.
+            batch["state_value"] = torch.randn(BATCH, TIME, 1)
+            batch["advantage"] = torch.randn(BATCH, TIME, 1)
+            batch["value_target"] = torch.randn(BATCH, TIME, 1)
+        cases[name] = run(cls(actor, critic(), **kwargs), batch, names, (), gae)
+    cases["bc"] = run(obj.BCLoss(gaussian_actor(IndependentNormal)), data(None).exclude("loc", "scale"),
+                      ["actor_network"])
+    return cases
+
+
+def data_cases():
+    data = transitions(continuous_actions())
+    multi = MultiStep(0.9, 3)(data.clone())
+    env = PendulumEnv()
+    state = env.reset()
+    state["th"], state["thdot"] = torch.tensor(2.5), torch.tensor(-0.7)
+    state["action"] = torch.tensor([1.3])
+    step = env.step(state)["next"]
+    return {"multi_step": {"input": plain(data), "output": plain(multi)},
+            "pendulum": {"th": step["th"].item(), "thdot": step["thdot"].item(), "reward": step["reward"].item()}}
+
+
+def main():
+    torch.manual_seed(0)
+    functional = functional_cases()
+    distributions = distribution_cases()
+    no_noise_after = data_cases()
+    # Dane wejściowe są losowane przez torch.randn, którego no_noise nie zmienia.
+    no_noise()
+    result = {"versions": {"torch": torch.__version__, "torchrl": torchrl.__version__}, "functional": functional,
+              "distributions": distributions, "data": no_noise_after, "losses": {**value_cases(), **policy_cases()}}
+    with open(sys.argv[1], "w", encoding="utf-8") as file:
+        json.dump(result, file)
+
+
+if __name__ == "__main__":
+    main()

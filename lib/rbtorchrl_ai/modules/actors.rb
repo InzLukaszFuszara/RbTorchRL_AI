@@ -1,0 +1,138 @@
+# frozen_string_literal: true
+
+module RbTorchRLAI
+  module Modules
+    # Deterministyczna polityka: zapisuje wynik sieci jako akcję.
+    class Actor < TensorDictModule
+      attr_reader :spec
+
+      # spec: sprowadza akcje do dziedziny.
+      def initialize(network, in_keys: [:observation], out_keys: [:action], spec: nil)
+        super(network, in_keys: in_keys, out_keys: out_keys)
+        @spec = spec
+      end
+
+      private
+
+      def write(dict, outputs)
+        super(dict, spec ? [spec.project(outputs.first), *outputs.drop(1)] : outputs)
+      end
+    end
+
+    # Sieć wartości stanu, a dla in_keys z akcją – wartości pary stan i akcja.
+    class ValueOperator < TensorDictModule
+      def initialize(network, in_keys: [:observation], out_keys: nil)
+        keys = Keys.list(in_keys)
+        super(network, in_keys: keys,
+                       out_keys: out_keys || [keys.include?(:action) ? :state_action_value : :state_value])
+      end
+    end
+
+    # Polityka losowa: moduł wyznacza parametry rozkładu, z którego pochodzi akcja.
+    #
+    #   net = TensorDictModule.new(network, in_keys: [:observation], out_keys: %i[loc scale])
+    #   actor = ProbabilisticActor.new(net, in_keys: %i[loc scale], distribution_class: Distributions::TanhNormal,
+    #                                  return_log_prob: true)
+    class ProbabilisticActor
+      include ModuleState
+
+      attr_reader :param_module, :param_keys, :action_key, :log_prob_key, :spec, :distribution_class
+
+      # in_keys to wpisy z parametrami rozkładu; nazwa wpisu jest nazwą argumentu konstruktora.
+      # Hash { wpis => argument } podaje nazwy jawnie.
+      def initialize(param_module, in_keys:, distribution_class:, distribution_options: {}, out_key: :action,
+                     return_log_prob: false, log_prob_key: :"#{out_key}_log_prob", spec: nil)
+        @param_module = param_module
+        @param_keys = in_keys.is_a?(Hash) ? in_keys : Keys.list(in_keys).to_h { |key| [key, Array(key).last] }
+        @distribution_class = distribution_class
+        @distribution_options = distribution_options
+        @action_key = Keys.unravel(out_key)
+        @return_log_prob = return_log_prob
+        @log_prob_key = Keys.unravel(log_prob_key)
+        @spec = spec
+      end
+
+      def networks
+        param_module.networks
+      end
+
+      def in_keys
+        (param_module.in_keys + param_keys.keys - param_module.out_keys).uniq
+      end
+
+      def out_keys
+        [*param_module.out_keys, action_key, *(log_prob_key if @return_log_prob)]
+      end
+
+      # Zapisuje akcję wybraną zgodnie z Modules.exploration_type.
+      def call(dict)
+        distribution = dist_from_params(param_module.call(dict))
+        action = distribution.sample_as(Modules.exploration_type)
+        dict.set(log_prob_key, distribution.log_prob(action)) if @return_log_prob
+        dict.set(action_key, action)
+      end
+      alias forward call
+
+      # Rozkład akcji dla słownika, bez jego zmiany.
+      def dist(dict)
+        dist_from_params(param_module.call(dict.clone(recurse: false)))
+      end
+
+      # Rozkład na podstawie parametrów zapisanych w słowniku.
+      def dist_from_params(dict)
+        distribution_class.new(**param_keys.to_h { |key, name| [name, dict.get(key)] }, **@distribution_options)
+      end
+
+      def deep_copy
+        dup.tap { |copy| copy.instance_variable_set(:@param_module, Modules.deep_copy(param_module)) }
+      end
+    end
+
+    # Polityka zachłanna względem wartości akcji.
+    #
+    # Zapisuje :action_value, :action i :chosen_action_value. action_space to :one_hot albo :categorical.
+    class QValueActor < TensorDictModule
+      ACTION_SPACES = %i[one_hot categorical].freeze
+
+      attr_reader :action_space, :action_mask_key
+
+      # spec: ustala action_space. action_mask_key: wpis bool z dozwolonymi akcjami.
+      def initialize(network, in_keys: [:observation], action_space: nil, spec: nil, action_mask_key: nil)
+        super(network, in_keys: in_keys, out_keys: %i[action_value action chosen_action_value])
+        @action_space = action_space || QValueActor.action_space_of(spec)
+        @action_mask_key = action_mask_key
+        return if ACTION_SPACES.include?(@action_space)
+
+        raise ArgumentError, "Unknown action space #{@action_space.inspect}, expected one of #{ACTION_SPACES.inspect}"
+      end
+
+      def self.action_space_of(spec)
+        case spec
+        when Data::OneHot then :one_hot
+        when Data::Categorical then :categorical
+        else raise ArgumentError, 'Pass action_space or a OneHot or Categorical spec'
+        end
+      end
+
+      def call(dict)
+        dict.set(:action_value, evaluate(dict))
+        index = allowed(dict).argmax(-1)
+        chosen = dict.get(:action_value).gather(-1, index.unsqueeze(-1))
+        dict.set(:action, action_space == :one_hot ? one_hot(index, dict.get(:action_value)) : index)
+        dict.set(:chosen_action_value, chosen)
+      end
+      alias forward call
+
+      private
+
+      def allowed(dict)
+        values = dict.get(:action_value)
+        action_mask_key ? values.masked_fill(~dict.get(action_mask_key), -Float::INFINITY) : values
+      end
+
+      def one_hot(index, values)
+        T.one_hot(index, values.size(-1)).to(:bool)
+      end
+    end
+  end
+end

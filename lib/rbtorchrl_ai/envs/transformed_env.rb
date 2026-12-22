@@ -1,0 +1,62 @@
+# frozen_string_literal: true
+
+module RbTorchRLAI
+  module Envs
+    # Środowisko z transformacjami wejść i wyjść.
+    #
+    #   env = TransformedEnv.new(CartPoleEnv.new, StepCounter.new(max_steps: 200), RewardSum.new)
+    class TransformedEnv < EnvBase
+      attr_reader :base_env, :transform
+
+      def initialize(base_env, *transforms)
+        @base_env = base_env
+        @transform = Compose.new(*transforms)
+        super(batch_size: base_env.batch_size, seed: 0)
+        base_env.seed = Random.new_seed % (2**31) if base_env.generator.nil?
+        @transform.parent = self
+        refresh_specs
+      end
+
+      # Ziarno trafia do środowiska bazowego.
+      def seed=(value)
+        super
+        base_env.seed = value if @transform&.parent
+      end
+
+      # Dodaje transformację na końcu ciągu.
+      def append_transform(added)
+        transform.append(added)
+        refresh_specs
+        self
+      end
+
+      def reset_env(dict)
+        transform.reset(dict, with_done(base_env.reset_env(dict)))
+      end
+
+      def step_env(dict)
+        input = transform.inverse(dict.clone(recurse: false))
+        transform.step(input, with_done(base_env.step_env(input)))
+      end
+
+      def close
+        base_env.close
+      end
+
+      def inspect
+        names = transform.transforms.map { |item| item.class.name.split('::').last }
+        "TransformedEnv(#{base_env.inspect}, [#{names.join(', ')}])"
+      end
+      alias to_s inspect
+
+      private
+
+      def refresh_specs
+        self.observation_spec = transform.transform_observation_spec(base_env.observation_spec.clone)
+        self.reward_spec = transform.transform_reward_spec(base_env.reward_spec)
+        self.action_spec = transform.transform_action_spec(base_env.action_spec)
+        self.done_spec = base_env.done_spec
+      end
+    end
+  end
+end

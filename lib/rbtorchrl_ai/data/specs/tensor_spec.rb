@@ -1,0 +1,78 @@
+# frozen_string_literal: true
+
+module RbTorchRLAI
+  # Dane: specyfikacje tensorów, bufory powtórek i przetwarzanie trajektorii.
+  module Data
+    # Opis dziedziny tensora: kształt, typ i dopuszczalne wartości. Klasa bazowa.
+    class TensorSpec
+      attr_reader :shape, :dtype
+
+      def initialize(shape, dtype)
+        @shape = Array(shape).freeze
+        @dtype = dtype
+      end
+
+      # Losuje element dziedziny. batch dodaje wymiary z lewej strony.
+      def rand(_batch = [])
+        raise NotImplementedError, "#{self.class} must define rand"
+      end
+      alias sample rand
+
+      # Czy tensor (z dowolnymi wymiarami wsadu) należy do dziedziny?
+      def include?(tensor)
+        matches_layout?(tensor) && valid_values?(tensor)
+      end
+
+      # Najbliższy element dziedziny.
+      def project(tensor)
+        include?(tensor) ? tensor : nearest(tensor)
+      end
+
+      def zero(batch = [])
+        T.zeros(Array(batch) + shape, dtype: dtype)
+      end
+
+      def one(batch = [])
+        T.ones(Array(batch) + shape, dtype: dtype)
+      end
+
+      # Zamienia wartość Ruby na tensor zgodny z opisem.
+      def encode(value)
+        tensor = Ops.as_tensor(value, dtype: dtype)
+        tensor = tensor.reshape(shape) if tensor.numel == shape.inject(1, :*)
+        return tensor if include?(tensor)
+
+        raise ArgumentError, "Value #{value.inspect} does not belong to #{inspect}"
+      end
+
+      # Ten sam opis z wymiarami wsadu dodanymi z lewej strony.
+      def expand(batch)
+        dup.tap { |spec| spec.send(:prepend_shape, Array(batch)) }
+      end
+
+      def ==(other)
+        other.class == self.class && other.shape == shape && other.dtype == dtype && same_domain?(other)
+      end
+
+      def inspect
+        "#{self.class.name.split('::').last}(shape=#{shape.inspect}, dtype=#{dtype}#{details})"
+      end
+      alias to_s inspect
+
+      private
+
+      def matches_layout?(tensor)
+        tensor.dtype == dtype && tensor.sizes.last(shape.size) == shape
+      end
+
+      def prepend_shape(batch)
+        @shape = (batch + shape).freeze
+      end
+
+      def valid_values?(_tensor) = true
+      def nearest(tensor) = tensor.to(dtype)
+      def same_domain?(_other) = true
+      def details = ''
+    end
+  end
+end
