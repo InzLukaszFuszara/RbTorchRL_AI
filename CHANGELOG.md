@@ -1,5 +1,18 @@
 # Zmiany
 
+## 0.8.0
+
+Niewydana na rubygems.org.
+
+- `ModelBasedEnv`: środowisko, którego ruch i nagrodę wyznacza uczony model. `EnvBase#with_batch_size` tworzy kopię
+  środowiska o innym wsadzie.
+- `CEMPlanner` i `MPPIPlanner`: planowanie akcji na modelu, przykład `examples/planning_pendulum.rb`.
+- Dreamer: `ObsEncoder`, `ObsDecoder`, `RSSMPrior`, `RSSMPosterior`, `RSSMRollout`, `WorldModelWrapper`, `DreamerActor`
+  oraz `DreamerModelLoss`, `DreamerActorLoss` i `DreamerValueLoss`.
+- `MCTSPlanner`, `MCTSForest` i oceny `PUCTScore`, `UCBScore`, `UCB1TunedScore`.
+- `RNDTransform` z `RNDLoss`, `GAILLoss` i `AMPLoss`.
+- Dreamer V3 i TD-MPC2 przeniesiono do 0.9.0.
+
 ## 0.7.0
 
 Niewydana na rubygems.org.

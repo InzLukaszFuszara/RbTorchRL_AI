@@ -15,7 +15,7 @@ opublikowany na rubygems.org, więc zbuduj go z repozytorium:
 
 ```sh
 gem build rbtorchrl_ai.gemspec
-gem install rbtorchrl_ai-0.7.0.gem
+gem install rbtorchrl_ai-0.8.0.gem
 ```
 
 ## Pierwsze kroki
@@ -64,6 +64,7 @@ wątku CPU. Inne ziarno daje inny wynik, a DQN waha się najbardziej.
 | `ruby -Ilib examples/dqn_pixels_catch.rb` | 20 000 | 29 s | z obrazu: 100% złapanych piłek, losowa polityka 24% |
 | `ruby -Ilib examples/offline_iql_pendulum.rb` | 0, zbiór 40 000 kroków | 77 s | średnia suma nagród -135, w zbiorze -1084, a klonowanie zachowania -1443 |
 | `ruby -Ilib examples/mappo_spread.rb` | 600 000 | 112 s | trzej współpracujący agenci: średnia suma nagród -29,5, losowe ruchy -53,6 |
+| `ruby -Ilib examples/planning_pendulum.rb` | 20 000 | 29 s | planowanie na uczonym modelu: średnia suma nagród -146, losowe akcje -1147 |
 
 Przykład `parallel_ppo_gymnasium.rb` zbiera dane w czterech procesach i wymaga Pythona z Gymnasium i MuJoCo. Dla
 `Hopper-v5` po 200 000 kroków średnia suma nagród wzrosła z 9 do 1597 w 252 s.
@@ -73,10 +74,10 @@ Przykład `parallel_ppo_gymnasium.rb` zbiera dane w czterech procesach i wymaga 
 | Moduł | Zawartość |
 | --- | --- |
 | `TensorDict` | zagnieżdżone klucze, indeksowanie, zmiana kształtu, `stack`, `cat`, zapis na dysk |
-| `Data` | specyfikacje: `Unbounded`, `Bounded`, `Categorical`, `OneHot`, `MultiCategorical`, `MultiOneHot`, `Binary`, `Composite`; `ReplayBuffer` i `PrioritizedReplayBuffer`; próbkowanie losowe, bez zwracania, priorytetowe i fragmentami trajektorii; `LazyMemmapStorage`, `ReplayBufferEnsemble`, `Datasets` (Minari i D4RL); `MultiStep`, `BurnInTransform`, `ActionChunkTransform` |
-| `Envs` | `PendulumEnv`, `CartPoleEnv`, `TicTacToeEnv`, `CatchEnv` (obserwacja jest obrazem), `SpreadEnv` (gra zespołowa), `SerialEnv`, `ParallelEnv`, `GymnasiumEnv`, `GymLikeEnv` (dla obiektów Ruby z interfejsem Gymnasium), `TransformedEnv` i 38 transformacji, `check_env_specs`, `step_mdp` |
-| `Modules` | `MLP`, `ConvNet`, `DuelingMLP`, `NoisyLinear`, `LSTMModule`, `GRUModule`, `BatchRenorm1d`, `Actor`, `ValueOperator`, `ProbabilisticActor`, `QValueActor`, `DistributionalQValueActor`, `DecisionTransformer`, `DTActor`, `OnlineDTActor`, `DiffusionActor`, `FlowMatchingPolicy`, `OneStepPolicy`, `ACTModel`, `MultiAgentMLP`, `MultiAgentConvNet`, `VDNMixer`, `QMixer`, `PopArtValueNorm`, `RunningValueNorm`; rozkłady `IndependentNormal`, `TanhNormal`, `TruncatedNormal`, `Ordinal`, `Composite`, `Categorical`, `OneHotCategorical`, `Delta`; eksploracja epsilon-zachłanna, gaussowska i Ornsteina-Uhlenbecka |
-| `Objectives` | DQN, Double DQN i C51, DDPG, TD3, TD3+BC, SAC, dyskretny SAC, REDQ, CrossQ, TQC, CQL i IQL (także dla akcji dyskretnych), REINFORCE, A2C, PPO (podstawowe, z obcinaniem, z karą KL), BC, Decision Transformer (`DTLoss`, `OnlineDTLoss`), `DiffusionBCLoss`, `FQLLoss`, `ACTLoss`, `QMixerLoss` (QMIX i VDN), `MAPPOLoss`, `IPPOLoss`; estymatory TD(0), TD(1), TD(lambda), GAE, GAE wielu agentów i V-trace; `SoftUpdate`, `HardUpdate` |
+| `Data` | specyfikacje: `Unbounded`, `Bounded`, `Categorical`, `OneHot`, `MultiCategorical`, `MultiOneHot`, `Binary`, `Composite`; `ReplayBuffer` i `PrioritizedReplayBuffer`; próbkowanie losowe, bez zwracania, priorytetowe i fragmentami trajektorii; `LazyMemmapStorage`, `ReplayBufferEnsemble`, `Datasets` (Minari i D4RL); `MultiStep`, `BurnInTransform`, `ActionChunkTransform`, `MCTSForest` |
+| `Envs` | `PendulumEnv`, `CartPoleEnv`, `TicTacToeEnv`, `CatchEnv` (obserwacja jest obrazem), `SpreadEnv` (gra zespołowa), `ModelBasedEnv`, `SerialEnv`, `ParallelEnv`, `GymnasiumEnv`, `GymLikeEnv` (dla obiektów Ruby z interfejsem Gymnasium), `TransformedEnv` i 39 transformacji, `check_env_specs`, `step_mdp` |
+| `Modules` | `MLP`, `ConvNet`, `DuelingMLP`, `NoisyLinear`, `LSTMModule`, `GRUModule`, `BatchRenorm1d`, `Actor`, `ValueOperator`, `ProbabilisticActor`, `QValueActor`, `DistributionalQValueActor`, `DecisionTransformer`, `DTActor`, `OnlineDTActor`, `DiffusionActor`, `FlowMatchingPolicy`, `OneStepPolicy`, `ACTModel`, `MultiAgentMLP`, `MultiAgentConvNet`, `VDNMixer`, `QMixer`, `PopArtValueNorm`, `RunningValueNorm`, `RSSMPrior`, `RSSMPosterior`, `RSSMRollout`, `DreamerActor`, `CEMPlanner`, `MPPIPlanner`, `MCTSPlanner`; rozkłady `IndependentNormal`, `TanhNormal`, `TruncatedNormal`, `Ordinal`, `Composite`, `Categorical`, `OneHotCategorical`, `Delta`; eksploracja epsilon-zachłanna, gaussowska i Ornsteina-Uhlenbecka |
+| `Objectives` | DQN, Double DQN i C51, DDPG, TD3, TD3+BC, SAC, dyskretny SAC, REDQ, CrossQ, TQC, CQL i IQL (także dla akcji dyskretnych), REINFORCE, A2C, PPO (podstawowe, z obcinaniem, z karą KL), BC, Decision Transformer (`DTLoss`, `OnlineDTLoss`), `DiffusionBCLoss`, `FQLLoss`, `ACTLoss`, `QMixerLoss` (QMIX i VDN), `MAPPOLoss`, `IPPOLoss`, Dreamer (`DreamerModelLoss`, `DreamerActorLoss`, `DreamerValueLoss`), `RNDLoss`, `GAILLoss`, `AMPLoss`; estymatory TD(0), TD(1), TD(lambda), GAE, GAE wielu agentów i V-trace; `SoftUpdate`, `HardUpdate` |
 | `Collectors`, `Trainers`, `Record` | `Collector`, `MultiSyncCollector`, `MultiAsyncCollector`, `split_trajectories`, `Trainer` ze zdarzeniami i zapisem stanu, `CSVLogger`, `ConsoleLogger` |
 
 ## Własna sieć
@@ -217,12 +218,43 @@ p data[:agents, :action].sizes
 `MAPPOLoss` uczy polityki z krytykiem, który widzi wszystkich agentów, a `IPPOLoss` z krytykiem osobnym dla każdego.
 Kompletny przykład to [examples/mappo_spread.rb](examples/mappo_spread.rb).
 
+## Modele świata i planowanie
+
+`CEMPlanner` i `MPPIPlanner` nie potrzebują uczonej polityki. W każdym kroku sprawdzają wiele ciągów akcji
+w symulatorze albo w `ModelBasedEnv`, czyli środowisku, którego ruch przewiduje sieć.
+
+```ruby
+env = RL::Envs::PendulumEnv.new(batch_size: [2])
+planner = RL::Modules::CEMPlanner.new(RL::Envs::PendulumEnv.new, planning_horizon: 10, optim_steps: 2,
+                                                                 num_candidates: 50, top_k: 5)
+p env.rollout(5, policy: planner)[:action].sizes
+```
+
+`MCTSPlanner` przeszukuje drzewo gry. `player_key` wskazuje wpis z numerem gracza, a `evaluator` może zastąpić
+losowe dogrywki siecią, jak w AlphaZero.
+
+```ruby
+env = RL::Envs::TicTacToeEnv.new
+player = RL::Modules::MCTSPlanner.new(env, simulations: 50, observation_keys: %i[board turn], player_key: :turn)
+p env.rollout(9, policy: player)[:next, :done].any.item
+```
+
+Planowanie na modelu uczonym z danych pokazuje [examples/planning_pendulum.rb](examples/planning_pendulum.rb).
+
+Straty Dreamer uczą kolejno model świata, politykę i krytyka. `model_loss.world_data` jest wejściem straty polityki,
+a `actor_loss.imagined_data` wejściem straty krytyka. Porównano je z TorchRL, a politykę sprawdzono na prostym znanym
+modelu. Pełnego uczenia Dreamer od danych do polityki jeszcze nie sprawdzono.
+
+`Envs::RNDTransform` z `RNDLoss` dodaje nagrodę za nowość we wpisie `:intrinsic_reward`. Uczenie na niej włącza
+`loss.set_keys(reward: :intrinsic_reward)`. `GAILLoss` i `AMPLoss` uczą dyskryminator odróżniający politykę od eksperta.
+
 ## Zgodność z TorchRL
 
 Plik `test/fixtures/torchrl.json` zawiera wyniki oryginalnego TorchRL 0.15.0 z torch 2.15.0. Testy porównują z nim
-38 wariantów funkcji straty (wartości, gradienty wszystkich wag i priorytety), estymatory wartości, rozkłady,
+47 wariantów funkcji straty (wartości, gradienty wszystkich wag i priorytety), estymatory wartości, rozkłady,
 LSTM i GRU w obu trybach, rekurencyjne PPO, `split_trajectories`, transformacje obrazów i akcji, `TicTacToeEnv`,
-`ActionChunkTransform`, `MultiStep`, `PendulumEnv`, sieci wielu agentów i normalizację wartości. Dopuszczalna różnica wynosi 1e-4, dla gradientów Decision
+`ActionChunkTransform`, `MultiStep`, `PendulumEnv`, sieci wielu agentów, normalizację wartości,
+planery CEM i MPPI oraz oceny gałęzi MCTS. Dopuszczalna różnica wynosi 1e-4, dla gradientów Decision
 Transformera, dyfuzji i ACT większych od 1 jest względna, a dla `MultiStep` i wahadła 1e-5.
 
 Świadome różnice:
@@ -259,6 +291,12 @@ Transformera, dyfuzji i ACT większych od 1 jest względna, a dla `MultiStep` i 
 - `FQLLoss` ogranicza akcje do granic `low` i `high` polityki, a nie zawsze do przedziału od -1 do 1.
 - `MAPPOLoss` i `IPPOLoss` biorą nazwy wpisów z aktora i krytyka, więc `set_keys` jest potrzebne tylko dla nagrody
   osobnej dla każdego agenta.
+- `DreamerActorLoss` liczy cel TD(lambda) wzdłuż czasu. TorchRL 0.15 podaje estymatorowi słownik bez wymiarów wsadu,
+  więc cel jest jednokrokowy i `lmbda` nic nie zmienia.
+- Straty Dreamer zwracają tylko wpisy straty, a dane dla następnej straty są w `world_data` i `imagined_data`.
+- `ModelBasedEnv` ma ustalony `batch_size`; kopię o innym tworzy `with_batch_size`. Zastępuje też `DreamerEnv`.
+- `AMPLoss` pochodzi z gałęzi `main` TorchRL, bo wydanie 0.15.0 jej nie ma.
+- `MCTSPlanner` nie ma odpowiednika w TorchRL, który zawiera tylko graf stanów i oceny gałęzi.
 - `SpreadEnv` nie ma odpowiednika w TorchRL. Zasady pochodzą z `simple_spread`, ale zderzenie pary agentów odejmuje
   1 od wspólnej nagrody, a agenci się nie odpychają.
 - `CartPoleEnv` nie ma odpowiednika w TorchRL, który korzysta z Gymnasium. Równania i progi są takie jak w `CartPole-v1`.
@@ -272,7 +310,8 @@ bundle exec rake            # testy i RuboCop
 
 Dane wzorcowe odtworzysz poleceniem `python3 -B tools/torchrl_reference.py test/fixtures/torchrl.json` po instalacji
 pakietów `torch==2.15.0`, `torchrl==0.15.0`, `tensordict==0.15.7`, `transformers` i `pillow` oraz
-`torchvision==0.29.2` z opcją `--no-deps`.
+`torchvision==0.29.2` z opcją `--no-deps`. Zmienna `TORCHRL_AMP` musi wskazywać plik `torchrl/objectives/amp.py`
+z gałęzi `main` TorchRL.
 
 ## Licencja
 

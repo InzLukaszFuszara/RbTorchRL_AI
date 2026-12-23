@@ -64,6 +64,11 @@ module RbTorchRLAI
       (tensor - tensor.mean(dims, true)) / tensor.std(dims, true, true).clamp_min(eps)
     end
 
+    # Wagi kolejnych kroków 1, gamma, gamma^2... Czas jest przedostatnim wymiarem.
+    def discounts(tensor, gamma)
+      T.pow(gamma, T.arange(tensor.size(-2)).to(tensor.dtype)).unsqueeze(-1)
+    end
+
     # Ogranicza zmianę wartości stanu do clip_value i wybiera gorszą ze strat. Zwraca też udział obcięć.
     def clip_value_loss(old_value, value, target, loss, clip_value:, type:)
       change = value - old_value
