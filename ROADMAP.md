@@ -19,8 +19,9 @@ Każda wersja jest gotowa, gdy:
 | [0.5.0](#050--równoległe-zbieranie-danych) | Równoległe zbieranie danych | gotowa |
 | [0.6.0](#060--uczenie-offline-i-duże-bufory) | Uczenie offline i duże bufory | gotowa |
 | [0.7.0](#070--wiele-agentów) | Wiele agentów | gotowa |
-| [0.8.0](#080--modele-świata-i-planowanie) | Modele świata i planowanie | planowana |
-| [0.9.0](#090--gpu-trenery-i-logowanie) | GPU, trenery i logowanie | planowana |
+| [0.8.0](#080--modele-świata-i-planowanie) | Modele świata i planowanie | gotowa |
+| [0.9.0](#090--dreamer-v3-i-td-mpc2) | Dreamer V3 i TD-MPC2 | planowana |
+| [0.10.0](#0100--gpu-trenery-i-logowanie) | GPU, trenery i logowanie | planowana |
 | [1.0.0](#100--stabilne-api) | Stabilne API | planowana |
 
 ## 0.1.0 – pełna ścieżka uczenia
@@ -88,14 +89,19 @@ Każda wersja jest gotowa, gdy:
 
 ## 0.8.0 – modele świata i planowanie
 
-- [ ] `WorldModelWrapper`, `ModelBasedEnvBase`
-- [ ] `CEMPlanner`, `MPPIPlanner`
-- [ ] `RSSMPrior`, `RSSMPosterior` i straty Dreamer oraz Dreamer V3
-- [ ] `TdMpc2Loss`
-- [ ] `MCTSForest` i przeszukiwanie drzewa dla `TicTacToeEnv`
-- [ ] Nagrody wewnętrzne i naśladowanie: `RNDLoss`, `GAILLoss`, `AMPLoss`
+- [x] `WorldModelWrapper`, `ModelBasedEnv`
+- [x] `CEMPlanner`, `MPPIPlanner`
+- [x] `RSSMPrior`, `RSSMPosterior`, `RSSMRollout` i straty Dreamer
+- [x] `MCTSForest` i przeszukiwanie drzewa dla `TicTacToeEnv`
+- [x] Nagrody wewnętrzne i naśladowanie: `RNDLoss`, `GAILLoss`, `AMPLoss`
 
-## 0.9.0 – GPU, trenery i logowanie
+## 0.9.0 – Dreamer V3 i TD-MPC2
+
+- [ ] Sieci RSSM i straty Dreamer V3
+- [ ] Sieci, planer i `TdMpc2Loss`
+- [ ] Przykład, w którym Dreamer uczy się sterowania
+
+## 0.10.0 – GPU, trenery i logowanie
 
 - [ ] Wybór urządzenia we wszystkich klasach i testy na CUDA, wymaga maszyny z GPU
 - [ ] Gotowe trenery: `PPOTrainer`, `SACTrainer`, `DQNTrainer`

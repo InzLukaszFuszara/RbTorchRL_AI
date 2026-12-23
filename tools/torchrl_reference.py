@@ -3,10 +3,14 @@
 Użycie: python3 -B tools/torchrl_reference.py test/fixtures/torchrl.json
 Wymaga: pip install torch==2.15.0 torchrl==0.15.0 tensordict pillow transformers; pip install --no-deps torchvision==0.29.2
 
+AMPLoss nie ma w wydaniu 0.15.0. Zmienna TORCHRL_AMP wskazuje plik torchrl/objectives/amp.py z gałęzi main.
+
 Szum losowy (torch.normal, randn_like, uniform_) jest zastąpiony zerami, a testy Ruby robią to samo, więc wyniki
 metod losowych (SAC, TD3) można porównać bezpośrednio. Wagi sieci docelowych to połowa wag uczonych.
 """
+import importlib.util
 import json
+import os
 import sys
 
 import torch
@@ -27,10 +31,18 @@ from torchrl.envs.utils import ExplorationType, set_exploration_type
 from torchrl.modules import DiffusionActor, DTActor, FlowMatchingPolicy, OneStepPolicy, OnlineDTActor
 from torchrl.modules import (MultiAgentConvNet, MultiAgentMLP, PopArtValueNorm, QMixer, QValueModule, RunningValueNorm,
                              VDNMixer)
+from torchrl.modules import (CEMPlanner, DreamerActor, MPPIPlanner, ObsDecoder, ObsEncoder, RSSMPosterior, RSSMPrior,
+                             RSSMRollout, WorldModelWrapper)
+from torchrl.modules.mcts.scores import PUCTScore, UCB1TunedScore, UCBScore
+from torchrl.envs.model_based.dreamer import DreamerEnv
+from torchrl.envs.transforms.rnd import RunningMeanStd
+from torchrl.data import Composite, Unbounded
 from torchrl.modules.models.act import ACTModel
 from torchrl.modules.tensordict_module.actors import DecisionTransformerInferenceWrapper
 from torchrl.modules.distributions import OneHotCategorical, Ordinal
 from torchrl import objectives as obj
+from torchrl.objectives.rnd import RNDLoss
+from torchrl.objectives.value import advantages as vest
 from torchrl.objectives.value import functional as vf
 
 OBS, ACT, N = 3, 2, 4
@@ -657,6 +669,164 @@ def multi_agent_cases():
                                value_norm=RunningValueNorm())}}
 
 
+def planner_cases():
+    env = PendulumEnv()
+    network = mlp(OBS, 1)
+    critic = TensorDictModule(lambda th, speed: network(torch.stack([th.cos(), th.sin(), speed], -1)),
+                              in_keys=["th", "thdot"], out_keys=["state_value"])
+    advantage = vest.TDLambdaEstimator(gamma=0.9, lmbda=0.8, value_network=critic)
+    options = {"planning_horizon": 5, "optim_steps": 3, "num_candidates": 8, "top_k": 4}
+    planners = {"cem": CEMPlanner(env, **options), "mppi": MPPIPlanner(env, advantage, temperature=0.7, **options)}
+    start = env.reset(env.gen_params(batch_size=[BATCH]))
+    result = {"input": plain(start.select("th", "thdot")), "critic": plain(network.state_dict())}
+    randn = torch.randn
+    for name, planner in planners.items():
+        noise = [randn(BATCH, 8, 5, 1) for _ in range(3)]
+        queue = list(noise)
+        torch.randn = lambda *shape, **kw: queue.pop(0)
+        action = planner(start.clone())["action"]
+        torch.randn = randn
+        result[name] = {"noise": [plain(tensor) for tensor in noise], "action": plain(action)}
+    return result
+
+
+def module_grads(*modules):
+    """Wagi i gradienty kilku modułów pod nazwami z numerem modułu na początku."""
+    state = [network_state(module) for module in modules]
+    return {part: {f"{index}.{key}": value for index, item in enumerate(state) for key, value in item[part].items()}
+            for part in ("weights", "grads")}
+
+
+def world_model():
+    """Model Dreamer dla obrazów 64x64: koder, rollout RSSM, dekoder i nagroda."""
+    size = {"state_dim": 3, "rnn_hidden_dim": 6, "hidden_dim": 6}
+    encoder = ObsEncoder(channels=2, in_channels=1)
+    prior = RSSMPrior(Unbounded(shape=(ACT,)), action_dim=ACT, **size)
+    posterior = RSSMPosterior(obs_embed_dim=64, **size)
+    decoder, reward = ObsDecoder(channels=1, latent_dim=9, out_channels=1), mlp(9, 1)
+    rollout = RSSMRollout(
+        TensorDictModule(prior, in_keys=["state", "belief", "action"], out_keys=[
+            ("next", "prior_mean"), ("next", "prior_std"), "_", ("next", "belief")]),
+        TensorDictModule(posterior, in_keys=[("next", "belief"), ("next", "encoded")], out_keys=[
+            ("next", "posterior_mean"), ("next", "posterior_std"), ("next", "state")]))
+    latent = [("next", "state"), ("next", "belief")]
+    model = WorldModelWrapper(
+        TensorDictSequential(TensorDictModule(encoder, in_keys=[("next", "pixels")], out_keys=[("next", "encoded")]),
+                             rollout,
+                             TensorDictModule(decoder, in_keys=latent, out_keys=[("next", "reco_pixels")])),
+        TensorDictModule(reward, in_keys=latent, out_keys=[("next", "reward")]))
+    return model, [encoder, prior, posterior, decoder, reward]
+
+
+def dreamer_cases():
+    model, parts = world_model()
+    data = TensorDict({"state": torch.randn(BATCH, 3, 3), "belief": torch.randn(BATCH, 3, 6),
+                       "action": torch.randn(BATCH, 3, ACT),
+                       "next": {"pixels": torch.randint(0, 3, (BATCH, 3, 1, 64, 64)) / 2,
+                                "reward": torch.randn(BATCH, 3, 1)}},
+                      [BATCH, 3])
+    result = {}
+    for name, options in (("model", {"free_nats": 0.1, "lambda_kl": 0.5}),
+                          ("model_average", {"global_average": True, "delayed_clamp": True, "free_nats": 0.01,
+                                             "reward_loss": "l1"})):
+        for part in parts:
+            part.zero_grad()
+        losses, latents = obj.DreamerModelLoss(model, **options)(data.clone())
+        sum(value.sum() for value in losses.values()).backward()
+        output = {key: value.squeeze(-1) for key, value in losses.items()}
+        result[name] = {"output": plain(output), **module_grads(*parts)}
+    result["model"]["input"] = plain(data)
+    result["latents"] = plain(latents.select("state", "belief"))
+    return {**result, **dreamer_behaviour(latents.select("state", "belief").reshape(-1), parts)}
+
+
+def dreamer_behaviour(latents, parts):
+    prior, reward = parts[1], parts[4]
+    actor_net, value_net = DreamerActor(ACT, depth=2, num_cells=8), mlp(9, 1)
+    actor_net(torch.zeros(1, 3), torch.zeros(1, 6))
+    actor = ProbabilisticActor(TensorDictModule(actor_net, in_keys=["state", "belief"], out_keys=["loc", "scale"]),
+                               in_keys=["loc", "scale"], distribution_class=TanhNormal)
+    value = TensorDictModule(value_net, in_keys=["state", "belief"], out_keys=["state_value"])
+    transition = TensorDictModule(prior, in_keys=["state", "belief", "action"],
+                                  out_keys=["_", "_", "state", "belief"])
+    env = DreamerEnv(WorldModelWrapper(transition, TensorDictModule(reward, in_keys=["state", "belief"],
+                                                                    out_keys=["reward"])),
+                     prior_shape=(3,), belief_shape=(6,))
+    env.observation_spec = Composite(state=Unbounded(shape=(3,)), belief=Unbounded(shape=(6,)))
+    env.action_spec, env.reward_spec = Bounded(-1, 1, shape=(ACT,)), Unbounded(shape=(1,))
+    loss = obj.DreamerActorLoss(actor, value, env, imagination_horizon=4)
+    loss.make_value_estimator(gamma=0.9, lmbda=0.8)
+    # DreamerActorLoss podaje estymatorowi słownik bez wymiarów wsadu, więc TorchRL 0.15 liczy cel wzdłuż ostatniego
+    # wymiaru zamiast czasu i lmbda nic nie zmienia. Jawny wymiar czasu to naprawia.
+    loss.value_estimator.time_dim = -2
+    out, fake = loss(latents.clone())
+    out["loss_actor"].backward()
+    result = {"actor": {"output": plain(out), "target": plain(fake["lambda_target"]), **module_grads(actor_net)},
+              "behaviour_weights": plain({**{f"0.{k}": v for k, v in prior.state_dict().items()},
+                                          **{f"1.{k}": v for k, v in reward.state_dict().items()},
+                                          **{f"2.{k}": v for k, v in value_net.state_dict().items()}})}
+    value_net.zero_grad()
+    out, _ = obj.DreamerValueLoss(value, gamma=0.9)(fake)
+    out["loss_value"].backward()
+    result["value"] = {"output": plain(out), **module_grads(value_net)}
+    return result
+
+
+def amp_loss_class():
+    spec = importlib.util.spec_from_file_location("amp", os.environ["TORCHRL_AMP"])
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["amp"] = module
+    spec.loader.exec_module(module)
+    return module.AMPLoss
+
+
+def imitation_cases():
+    torch.distributions.Uniform.sample = lambda self, shape=(): torch.full(shape, 0.5)
+    result = {}
+    expert, policy = [{"observation": torch.randn(N, OBS), "action": torch.randn(N, ACT)} for _ in range(2)]
+    data = TensorDict({**expert, "collector_observation": policy["observation"],
+                       "collector_action": policy["action"], "expert": policy}, [N])
+    for name, penalty in (("gail", False), ("gail_penalty", True)):
+        net = nn.Sequential(*mlp(OBS + ACT, 1), nn.Sigmoid())
+        module = TensorDictModule(lambda obs, act, net=net: net(torch.cat([obs, act], -1)),
+                                  in_keys=["observation", "action"], out_keys=["d_logits"])
+        module.net = net
+        loss = obj.GAILLoss(module, use_grad_penalty=penalty, gp_lambda=2.0)
+        # Moduł z funkcją nie ma parametrów w stracie, więc gradienty trafiają wprost do sieci.
+        out = loss(data.clone())
+        out["loss"].backward()
+        result[name] = {"output": plain(out), **module_grads(net)}
+    for variant in ("least_squares", "logistic"):
+        net = mlp(OBS + ACT, 1)
+        module = TensorDictModule(net, in_keys=["observation", "action"], out_keys=["discriminator_score"])
+        loss = amp_loss_class()(module, variant=variant, gradient_penalty=3.0)
+        out = loss(data.clone())
+        sum(out.values()).backward()
+        reward = loss.style_reward(data.clone())["style_reward"]
+        result[f"amp_{variant}"] = {"output": plain(out), "style_reward": plain(reward), **module_grads(net)}
+    return {"input": plain(data), **result}
+
+
+def novelty_cases():
+    data = TensorDict({"next": {"observation": torch.randn(N, OBS) * 3 + 1}}, [N])
+    observation = data["next", "observation"]
+    predictor, target, stats = mlp(OBS, 2), mlp(OBS, 2), RunningMeanStd((OBS,))
+    for part in observation.split(2):
+        stats.update(part)
+    out = RNDLoss(predictor, target, obs_rms=stats, obs_clip=1.0, update_fraction=1.0)(data)
+    out["loss_predictor"].backward()
+    return {"input": plain(data), "output": plain(out), "normalized": plain(stats.normalize(observation)),
+            **module_grads(predictor, target)}
+
+
+def score_cases():
+    data = TensorDict({"win_count": torch.tensor([3.0, 1.0, 0.5]), "visits": torch.tensor([5.0, 2.0, 1.0]),
+                       "total_visits": torch.tensor(8.0), "prior_prob": torch.tensor([0.2, 0.5, 0.3]),
+                       "sum_squared_rewards": torch.tensor([2.5, 1.0, 0.25])}, [])
+    scores = {"puct": PUCTScore(c=1.5), "ucb": UCBScore(c=1.5), "ucb1_tuned": UCB1TunedScore()}
+    return {"input": plain(data), **{name: plain(score(data.clone())["score"]) for name, score in scores.items()}}
+
+
 def main():
     torch.manual_seed(0)
     functional = functional_cases()
@@ -673,6 +843,8 @@ def main():
     result["offline"] = offline_cases()
     result["losses"].update(fql_cases())
     result["multi_agent"] = multi_agent_cases()
+    result["world_models"] = {"planners": planner_cases(), "dreamer": dreamer_cases(), "novelty": novelty_cases(),
+                              "imitation": imitation_cases(), "scores": score_cases()}
     with open(sys.argv[1], "w", encoding="utf-8") as file:
         json.dump(result, file)
 

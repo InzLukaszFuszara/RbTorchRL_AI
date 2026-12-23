@@ -14,11 +14,19 @@ module RbTorchRLAI
       attr_reader :batch_size, :observation_spec, :action_spec, :reward_spec, :done_spec, :generator
 
       def initialize(batch_size: [], seed: nil)
-        @batch_size = Array(batch_size).freeze
-        @done_spec = Data::Composite.new(DONE_KEYS.to_h { |key| [key, Data::Binary.new(shape: @batch_size + [1])] },
-                                         shape: @batch_size)
-        @reward_spec = Data::Unbounded.new(shape: @batch_size + [1])
+        resize(batch_size)
         self.seed = seed || Ops.random_seed
+      end
+
+      # Kopia środowiska o innym batch_size, np. do sprawdzania wielu planów naraz. Generator jest wspólny.
+      # Potrafią to środowiska, których specyfikacje tworzy metoda make_specs.
+      def with_batch_size(size)
+        raise NotImplementedError, "#{self.class} has a fixed batch size" unless respond_to?(:make_specs, true)
+
+        dup.tap do |copy|
+          copy.send(:resize, size)
+          copy.send(:make_specs)
+        end
       end
 
       # Ustawia ziarno generatora liczb losowych środowiska.
@@ -79,7 +87,7 @@ module RbTorchRLAI
       # policy przyjmuje i zwraca TensorDict; bez niej akcje są losowe. Przy break_when_any_done: false
       # zakończone epizody są resetowane, a zbieranie trwa dalej.
       def rollout(max_steps, policy: nil, tensordict: nil, break_when_any_done: true)
-        current = tensordict || reset
+        current = tensordict ? with_done(tensordict.clone(recurse: false)) : reset
         steps = []
         while steps.size < max_steps
           acted = policy ? policy.call(current.clone(recurse: false)) : rand_action(current.clone(recurse: false))
@@ -117,6 +125,13 @@ module RbTorchRLAI
       end
 
       private
+
+      def resize(size)
+        @batch_size = Array(size).freeze
+        @done_spec = Data::Composite.new(DONE_KEYS.to_h { |key| [key, Data::Binary.new(shape: batch_size + [1])] },
+                                         shape: batch_size)
+        @reward_spec = Data::Unbounded.new(shape: batch_size + [1])
+      end
 
       attr_writer :observation_spec, :action_spec, :reward_spec, :done_spec
 

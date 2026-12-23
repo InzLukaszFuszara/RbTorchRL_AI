@@ -22,10 +22,8 @@ module RbTorchRLAI
       # one_hot: true zmienia akcje na wektory one-hot.
       def initialize(batch_size: [], seed: nil, one_hot: false)
         super(batch_size: batch_size, seed: seed)
-        entry = Data::Unbounded.new(shape: self.batch_size + [4])
-        self.observation_spec = Data::Composite.new({ state: entry, observation: entry }, shape: self.batch_size)
-        spec = Data::Categorical.new(2, shape: self.batch_size)
-        self.action_spec = one_hot ? spec.to_one_hot_spec : spec
+        @one_hot = one_hot
+        make_specs
       end
 
       def reset_env(_dict)
@@ -42,6 +40,13 @@ module RbTorchRLAI
       end
 
       private
+
+      def make_specs
+        entry = Data::Unbounded.new(shape: batch_size + [4])
+        self.observation_spec = Data::Composite.new({ state: entry, observation: entry }, shape: batch_size)
+        spec = Data::Categorical.new(2, shape: batch_size)
+        self.action_spec = @one_hot ? spec.to_one_hot_spec : spec
+      end
 
       def with_observation(state)
         TensorDict.new({ state: state, observation: state }, batch_size)
