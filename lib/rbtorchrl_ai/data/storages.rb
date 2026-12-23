@@ -110,13 +110,13 @@ module RbTorchRLAI
       end
 
       def read(indices)
-        @data[T.tensor(indices, dtype: :int64)]
+        @data[Ops.positions(indices)]
       end
 
       # Ciągły zakres pozycji zapisuje się bez tensora indeksów.
       def position(indices)
         range = indices.first..indices.last
-        range.size == indices.size && indices.each_cons(2).all? { |a, b| b == a + 1 } ? range : T.tensor(indices)
+        range.size == indices.size && indices.each_cons(2).all? { |a, b| b == a + 1 } ? range : Ops.positions(indices)
       end
 
       def check_keys(dict)

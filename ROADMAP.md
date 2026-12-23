@@ -22,7 +22,8 @@ Każda wersja jest gotowa, gdy:
 | [0.8.0](#080--modele-świata-i-planowanie) | Modele świata i planowanie | gotowa |
 | [0.9.0](#090--dreamer-v3-i-td-mpc2) | Dreamer V3 i TD-MPC2 | gotowa |
 | [0.10.0](#0100--trenery-wznawianie-i-logowanie) | Trenery, wznawianie i logowanie | gotowa |
-| [0.11.0](#0110--gpu-i-duże-modele-świata) | GPU i duże modele świata | planowana |
+| [0.11.0](#0110--duże-modele-świata-i-pomiar-szybkości) | Duże modele świata i pomiar szybkości | gotowa |
+| [0.12.0](#0120--gpu) | GPU | planowana |
 | [1.0.0](#100--stabilne-api) | Stabilne API | planowana |
 
 ## 0.1.0 – pełna ścieżka uczenia
@@ -110,11 +111,18 @@ Każda wersja jest gotowa, gdy:
 - [x] `KLAdaptiveLR`, wczesne zatrzymanie, okresowa ocena polityki
 - [x] Przykład PPO z trenerem i wznawianiem
 
-## 0.11.0 – GPU i duże modele świata
+## 0.11.0 – duże modele świata i pomiar szybkości
 
-- [ ] Wybór urządzenia we wszystkich klasach i testy na CUDA, wymaga maszyny z GPU
-- [ ] `TdMpc2Trainer` i `DreamerV3Trainer`, sieci Dreamer V3 dla obrazów i akcji dyskretnych
-- [ ] Profilowanie i pomiar szybkości względem TorchRL
+- [x] `TdMpc2Trainer` i `DreamerV3Trainer`
+- [x] Sieci Dreamer V3 dla obrazów i akcji dyskretnych, `DreamerV3Optimizer`
+- [x] Profilowanie i pomiar szybkości względem TorchRL
+- [x] Przykład: Dreamer V3 gra z obrazu
+
+## 0.12.0 – GPU
+
+- [ ] Wybór urządzenia we wszystkich klasach
+- [ ] Testy na CUDA, wymagają maszyny z GPU
+- [ ] Pomiar szybkości na GPU względem TorchRL
 
 ## 1.0.0 – stabilne API
 

@@ -31,6 +31,6 @@ Metrics/ClassLength:
   Exclude:
     - 'test/**/*'
 
-# n to liczba akcji, a dt krok czasu, tak jak we wzorach i w TorchRL.
+# n to liczba akcji, dt krok czasu, a lr krok uczenia, tak jak we wzorach i w TorchRL.
 Naming/MethodParameterName:
-  AllowedNames: ['id', 'n', 'dt', 'to']
+  AllowedNames: ['id', 'n', 'dt', 'to', 'lr']

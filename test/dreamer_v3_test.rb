@@ -191,6 +191,7 @@ class DreamerV3Test < TorchTest
     assert_equal [0, 3], to_a(records[:is_init].squeeze(-1).nonzero.squeeze(-1))
     # Ostatni zapis wiersza kończy ciąg, ale nie epizod.
     assert_equal [2, 4, 7], to_a(records[:next, :done].squeeze(-1).nonzero.squeeze(-1))
+    assert_equal [4, 7], to_a(records[:sequence_end].squeeze(-1).nonzero.squeeze(-1))
     assert_equal [2], to_a(records[:next, :terminated].squeeze(-1).nonzero.squeeze(-1))
   end
 

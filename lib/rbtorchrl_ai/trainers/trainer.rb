@@ -148,17 +148,27 @@ module RbTorchRLAI
       end
 
       def optimization_step(sample)
-        losses = loss.call(sample)
-        optimizer.zero_grad
-        loss.total(losses).backward
-        emit(:after_loss, losses)
-        T::Nn::Utils.clip_grad_norm_(loss.parameters, @clip_grad_norm) if @clip_grad_norm
-        optimizer.step
+        losses = update(sample)
         @optim_count += 1
         @target_updater&.step
         replay_buffer.update_tensordict_priority(sample) if sample.key?(:td_error)
         emit(:after_optim, losses)
         losses.detach
+      end
+
+      # Zmienia wagi na podstawie próbki i zwraca wpisy straty.
+      def update(sample)
+        losses = loss.call(sample)
+        optimizer.zero_grad
+        loss.total(losses).backward
+        emit(:after_loss, losses)
+        clip_gradients(loss.parameters)
+        optimizer.step
+        losses
+      end
+
+      def clip_gradients(parameters)
+        T::Nn::Utils.clip_grad_norm_(parameters, @clip_grad_norm) if @clip_grad_norm
       end
 
       def log(batch, losses)

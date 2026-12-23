@@ -13,7 +13,7 @@ module RbTorchRLAI
 
       MEAN_KEY = :planner_mean
 
-      attr_reader :world_model, :policy_prior, :q_ensemble, :horizon
+      attr_reader :world_model, :policy_prior, :q_ensemble, :horizon, :discount
 
       # num_samples: liczba sprawdzanych planów, w tym num_pi_trajs z polityki. num_elites: liczba najlepszych użytych
       # do poprawki. iterations: liczba poprawek, o 2 większa dla co najmniej 20 wymiarów akcji. min_std i max_std
@@ -40,6 +40,11 @@ module RbTorchRLAI
       # Transformacja, która dodaje do środowiska zerową średnią planu na początku epizodu.
       def make_tensordict_primer
         Envs::TensorDictPrimer.new({ MEAN_KEY => Data::Unbounded.new(shape: [horizon, @action_dim]) })
+      end
+
+      # Dodaje do środowiska skalowanie akcji i transformacje, których potrzebuje planowanie.
+      def prepare_env(env)
+        Envs::TransformedEnv.new(env, Envs::ActionScaling.new, Envs::InitTracker.new, make_tensordict_primer)
       end
 
       def call(dict)

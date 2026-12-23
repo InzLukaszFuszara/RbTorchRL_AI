@@ -10,6 +10,7 @@ module RbTorchRLAI
         raise ArgumentError, "Expected one index, got #{index.size}" unless index.size == 1
 
         idx = index.first
+        idx = Ops.index_tensor(idx) if idx.is_a?(Array)
         apply(batch_size: Ops.indexed_shape(batch_size, idx)) { |tensor| Ops.index(tensor, idx) }
       end
 
