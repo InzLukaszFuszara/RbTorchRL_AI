@@ -26,4 +26,6 @@ Nie należą do niego:
 - Wyjątkiem są błędy we wzorach: wynik zgodny z artykułem albo TorchRL jest poprawką, nawet jeśli zmienia uczenie.
   CHANGELOG opisuje każdą taką zmianę.
 - Kopie uczenia i pliki `TensorDict` zapisane w 1.x wczyta każda późniejsza wersja 1.x.
+- Obsługiwane wersje Ruby to 3.1, 3.2, 3.3, 3.4 i 4.0. Na każdej z nich CI uruchamia testy, a potem instaluje gem
+  i sprawdza wszystkie tutoriale oraz skrócone przykłady.
 - Zmiana najstarszej obsługiwanej wersji Ruby albo wymaganej wersji rbtorch_ai to co najmniej nowa wersja 1.x.0.

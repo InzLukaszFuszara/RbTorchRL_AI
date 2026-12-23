@@ -35,7 +35,13 @@ jobs:
           ruby-version: ${{ matrix.ruby }}
           bundler-cache: true
       - run: bundle exec rake
-      - run: gem build rbtorchrl_ai.gemspec
+      # Tak jak u użytkownika: gem zainstalowany poleceniem gem install, bez Bundlera i katalogu lib.
+      - name: Zainstalowany gem
+        run: |
+          gem build rbtorchrl_ai.gemspec
+          export GEM_HOME="$PWD/vendor/bundle/ruby/$(ruby -e 'print RbConfig::CONFIG["ruby_version"]')"
+          gem install --no-document ./rbtorchrl_ai-*.gem
+          ruby tools/check_installed.rb
 
   tutorials:
     runs-on: ubuntu-24.04

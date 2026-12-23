@@ -25,6 +25,7 @@ Każda wersja jest gotowa, gdy:
 | [0.11.0](#0110--duże-modele-świata-i-pomiar-szybkości) | Duże modele świata i pomiar szybkości | gotowa |
 | [0.12.0](#0120--gpu) | GPU | kod gotowy, niesprawdzony na CUDA |
 | [1.0.0](#100--stabilne-api) | Stabilne API | wydana 2026-12-23 |
+| [1.0.1](#101--ruby-od-31-do-40) | Ruby od 3.1 do 4.0 | gotowa, nieopublikowana |
 
 ## 0.1.0 – pełna ścieżka uczenia
 
@@ -134,6 +135,13 @@ Każda wersja jest gotowa, gdy:
 - [x] Testy na Linuksie: Ruby 3.1, 3.2, 3.3, 3.4 i 4.0
 - [ ] Testy na Windows
 - [x] Publikacja 1.0.0 na [rubygems.org](https://rubygems.org/gems/rbtorchrl_ai)
+
+## 1.0.1 – Ruby od 3.1 do 4.0
+
+- [x] Instalacja zbudowanego gema bez Bundlera na każdej wersji Ruby
+- [x] Wszystkie tutoriale i skrócone przykłady na zainstalowanym gemie, z włączonymi ostrzeżeniami
+- [x] Wznowienie uczenia z kopii zapisanej na Ruby 3.1
+- [ ] Publikacja 1.0.1 na rubygems.org
 
 ## Poza planem
 

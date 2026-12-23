@@ -1,7 +1,12 @@
 # Zmiany
 
-## Niewydane
+## 1.0.1
 
+Niewydana na rubygems.org. Kod w `lib` jest taki sam jak w 1.0.0.
+
+- Obsługiwane wersje Ruby: 3.1, 3.2, 3.3, 3.4 i 4.0. CI na każdej z nich instaluje zbudowany gem poleceniem `gem install`
+  i uruchamia bez Bundlera 38 tutoriali i 14 skróconych przykładów; ostrzeżenie Ruby z tego gema też jest błędem.
+- Test wznawia na każdej wersji Ruby uczenie z kopii zapisanej przez 1.0.0 na Ruby 3.1.
 - [35 tutoriali po polsku i po angielsku](https://inzlukaszfuszara.github.io/RbTorchRL_AI/): 20 podstawowych,
   10 średnio zaawansowanych i 5 eksperckich. Scenariusze Cucumber wykonują każdy z nich tak jak czytelnik.
 
