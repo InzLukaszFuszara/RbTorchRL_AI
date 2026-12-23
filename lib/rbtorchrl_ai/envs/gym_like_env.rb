@@ -64,7 +64,7 @@ module RbTorchRLAI
         value = { observation: value } unless value.is_a?(Hash)
         observation_spec.each_leaf.with_object(TensorDict.new) do |(key, spec), result|
           raw = value.is_a?(Hash) && Array(key).inject(value) { |node, part| node.fetch(part) }
-          result.set(key, Ops.as_tensor(raw, dtype: spec.dtype).reshape(spec.shape))
+          result.set(key, Ops.as_tensor(raw, dtype: spec.dtype, device: device).reshape(spec.shape))
         end
       end
     end

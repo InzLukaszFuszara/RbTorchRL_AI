@@ -48,6 +48,13 @@ module RbTorchRLAI
         Modules.exploration_type == :random ? explore(dict) : dict
       end
       alias forward call
+
+      private
+
+      # Akcja polityki. Losowe akcje i granice są na jej urządzeniu.
+      def current_action(dict)
+        dict.get(action_key).tap { |action| @spec = spec.to(action.device) }
+      end
     end
 
     # Z prawdopodobieństwem eps zastępuje akcję losową.
@@ -69,13 +76,13 @@ module RbTorchRLAI
       private
 
       def explore(dict)
-        action = dict.get(action_key)
+        action = current_action(dict)
         random = if @action_mask_key
                    spec.masked_rand(dict.get(@action_mask_key))
                  else
                    spec.rand(action.sizes[0...(action.dim - spec.shape.size)])
                  end
-        replaced = T.rand(decision_shape(dict, action)) < eps
+        replaced = T.rand(decision_shape(dict, action), device: action.device) < eps
         dict.set(action_key, Ops.where_right(replaced, random, action))
       end
 
@@ -99,7 +106,7 @@ module RbTorchRLAI
       private
 
       def explore(dict)
-        action = dict.get(action_key)
+        action = current_action(dict)
         dict.set(action_key, spec.project(action + (T.randn_like(action) * sigma)))
       end
     end
@@ -129,7 +136,7 @@ module RbTorchRLAI
       private
 
       def explore(dict)
-        action = dict.get(action_key)
+        action = current_action(dict)
         noise = previous_noise(dict, action)
         noise = (noise * (1 - (@theta * @dt))) + (T.randn_like(action) * (@sigma * Math.sqrt(@dt)))
         dict.set(NOISE_KEY, noise)

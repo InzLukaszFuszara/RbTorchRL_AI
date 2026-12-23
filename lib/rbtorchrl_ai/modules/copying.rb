@@ -21,7 +21,10 @@ module RbTorchRLAI
       arguments = network.instance_variable_get(:@build_arguments)
       return network.clone unless arguments
 
-      copy_state(network, rebuild(network.class, *arguments))
+      copy = copy_state(network, rebuild(network.class, *arguments))
+      device = device_of(network)
+      copy.to(device) unless device == device_of(copy)
+      copy
     rescue RuntimeError => e
       raise ArgumentError, "Cannot copy #{network.class}: extend it with RbTorchRLAI::Modules::Rebuildable " \
                            "or define deep_copy (#{e.message.lines.first&.strip})"
@@ -36,6 +39,21 @@ module RbTorchRLAI
         end
       end
       target
+    end
+
+    # Urządzenie parametrów sieci albo modułu TensorDict, 'cpu' bez parametrów.
+    def device_of(network) = network.parameters.first&.device || 'cpu'
+
+    # Przenosi podane sieci na urządzenie; nil nic nie zmienia. Sieci mogą być w tablicy.
+    def place(device, *networks)
+      networks.flatten.each { |network| network.to(device.to_s) } if device
+    end
+
+    # Wywołuje politykę na jej urządzeniu, a wynik zwraca na urządzeniu danych. device: nil nic nie przenosi.
+    def call_on(device, policy, dict)
+      return policy.call(dict) if device.nil? || device == dict.device
+
+      policy.call(dict.to(device: device)).to(device: dict.device)
     end
 
     # Losuje wagi od nowa we wszystkich warstwach, które to obsługują.

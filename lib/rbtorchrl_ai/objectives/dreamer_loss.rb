@@ -108,7 +108,8 @@ module RbTorchRLAI
         policy = lambda do |state|
           state.set(actor_model.action_key, actor_model.dist(state).rsample)
         end
-        data = env.with_batch_size(start.batch_size).rollout(@horizon, policy: policy, tensordict: start)
+        data = env.with_batch_size(start.batch_size).to(start.device).rollout(@horizon, policy: policy,
+                                                                                        tensordict: start)
         value = value_model.call(Envs.step_mdp(data)).get(tensor_keys[:value])
         data.set(:lambda_target, value_estimator.value_estimate(data, next_value: value))
       end

@@ -58,14 +58,14 @@ module RbTorchRLAI
 
       def refresh(key, value)
         flat = value.detach.reshape([-1] + value.sizes.drop(parent.batch_size.size))
-        added = [flat.sum([0]), flat.square.sum([0]), T.tensor(flat.size(0).to_f)]
-        previous = stats[key]
+        added = [flat.sum([0]), flat.square.sum([0]), T.tensor(flat.size(0).to_f, device: flat.device)]
+        previous = stats[key]&.map { |tensor| Ops.on(tensor, flat) }
         added = previous.zip(added).map { |old, value| (old * decay) + value } if previous
         stats[key] = Stats.new(*added)
       end
 
       def normalize(key, value)
-        entry = stats.fetch(key)
+        entry = Stats.new(*stats.fetch(key).map { |tensor| Ops.on(tensor, value) })
         mean = entry.total / entry.weight
         deviation = ((entry.squares / entry.weight) - mean.square).clamp_min(0).sqrt.clamp_min(@eps)
         (value - mean) / deviation

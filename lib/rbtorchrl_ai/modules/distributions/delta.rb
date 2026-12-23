@@ -21,7 +21,7 @@ module RbTorchRLAI
         # Nieskończoność dla wartości równej param, minus nieskończoność dla pozostałych.
         def log_prob(value)
           equal = ((value - param).abs < (param.abs * @rtol) + @atol).all(-1)
-          T.where(equal, T.tensor(Float::INFINITY), T.tensor(-Float::INFINITY))
+          T.full(equal.sizes, -Float::INFINITY, device: equal.device).masked_fill(equal, Float::INFINITY)
         end
 
         def mode = param

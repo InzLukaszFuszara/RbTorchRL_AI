@@ -11,6 +11,8 @@ module RbTorchRLAI
     # Środowisko wielu agentów podaje action_spec, a w razie potrzeby też reward_spec, jako Composite z wpisami grup,
     # np. { agents: { action: Categorical.new(5, shape: [n_agents]) } }. Wpisy :done dotyczą całego środowiska.
     class EnvBase
+      include Placement
+
       attr_reader :batch_size, :observation_spec, :action_spec, :reward_spec, :done_spec, :generator
 
       def initialize(batch_size: [], seed: nil)
@@ -151,12 +153,10 @@ module RbTorchRLAI
 
       def resize(size)
         @batch_size = Array(size).freeze
-        @done_spec = Data::Composite.new(DONE_KEYS.to_h { |key| [key, Data::Binary.new(shape: batch_size + [1])] },
-                                         shape: batch_size)
-        @reward_spec = Data::Unbounded.new(shape: batch_size + [1])
+        self.done_spec = Data::Composite.new(DONE_KEYS.to_h { |key| [key, Data::Binary.new(shape: batch_size + [1])] },
+                                             shape: batch_size)
+        self.reward_spec = Data::Unbounded.new(shape: batch_size + [1])
       end
-
-      attr_writer :observation_spec, :action_spec, :reward_spec, :done_spec
 
       def each_action(&)
         return yield(:action, action_spec) unless action_spec.is_a?(Data::Composite)
@@ -195,7 +195,7 @@ module RbTorchRLAI
       end
 
       def flags
-        T.zeros(batch_size + [1], dtype: :bool)
+        T.zeros(batch_size + [1], dtype: :bool, device: device)
       end
 
       def merge_reset(dict, fresh, mask)

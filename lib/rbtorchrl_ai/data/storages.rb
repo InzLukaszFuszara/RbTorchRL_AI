@@ -98,12 +98,21 @@ module RbTorchRLAI
     end
 
     # Przechowuje dane w ciągłych tensorach o rozmiarze max_size, tworzonych przy pierwszym zapisie.
+    #
+    # device: urządzenie danych, np. 'cuda' dla małych buforów; nil oznacza urządzenie pierwszych zapisanych danych.
     class LazyTensorStorage < Storage
+      attr_reader :device
+
+      def initialize(max_size, device: nil)
+        super(max_size)
+        @device = device&.to_s
+      end
+
       private
 
       def write(indices, dict)
         @data ||= dict.apply(batch_size: [max_size] + dict.batch_size.drop(1)) do |tensor|
-          T.zeros([max_size] + tensor.sizes.drop(1), dtype: tensor.dtype)
+          T.zeros([max_size] + tensor.sizes.drop(1), dtype: tensor.dtype, device: device || tensor.device)
         end
         check_keys(dict)
         @data[position(indices)] = dict.detach

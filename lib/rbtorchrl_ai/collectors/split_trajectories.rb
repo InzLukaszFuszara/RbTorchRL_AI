@@ -13,7 +13,7 @@ module RbTorchRLAI
       dict = dict.clone(recurse: false)
       traj_key ||= dict.key?(%i[collector traj_ids]) ? %i[collector traj_ids] : :traj_ids
       dict.set(traj_key, ids_from_done(dict.get([:next, *done_key]), dict.batch_size)) unless dict.key?(traj_key)
-      dict.set([*Array(traj_key)[0...-1], :mask], T.ones(dict.batch_size, dtype: :bool))
+      dict.set([*Array(traj_key)[0...-1], :mask], T.ones(dict.batch_size, dtype: :bool, device: dict.device))
 
       ids = Ops.flat_values(dict.get(traj_key))
       starts = ids.each_index.map { |index| index.zero? || ids[index] != ids[index - 1] }
@@ -30,7 +30,7 @@ module RbTorchRLAI
         current += 1 if (index % shape.last).zero? || ends[index - 1]
         current
       end
-      T.tensor(ids, dtype: :int64).reshape(shape)
+      T.tensor(ids, dtype: :int64, device: done.device).reshape(shape)
     end
     private_class_method :ids_from_done
   end

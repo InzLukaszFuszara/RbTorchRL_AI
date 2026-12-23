@@ -11,6 +11,9 @@ module RbTorchRLAI
       # Środowisko TransformedEnv, do którego należy transformacja.
       attr_accessor :parent
 
+      # Urządzenie środowiska, do którego należy transformacja.
+      def device = parent&.device
+
       def initialize(in_keys: [], out_keys: nil)
         @in_keys = Keys.list(in_keys)
         @out_keys = out_keys ? Keys.list(out_keys) : @in_keys

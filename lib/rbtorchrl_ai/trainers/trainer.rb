@@ -19,6 +19,8 @@ module RbTorchRLAI
       attr_reader :collector, :loss, :optimizer, :replay_buffer, :logger, :optim_count, :batch_count
       # Ostatnie wartości miar i powód zatrzymania podany w request_stop.
       attr_reader :metrics, :stop_reason
+      # Urządzenie, na którym odbywa się optymalizacja; nil oznacza urządzenie danych.
+      attr_reader :device
 
       # preprocess: obiekt z metodą call, np. estymator GAE.
       # learning_starts: liczba kroków przed pierwszą optymalizacją.
@@ -26,7 +28,9 @@ module RbTorchRLAI
       # flatten: false zapisuje w buforze całe sekwencje [czas] zamiast kroków, np. dla sieci rekurencyjnych.
       def initialize(collector:, loss:, optimizer:, replay_buffer:, optim_steps: 1, preprocess: nil,
                      target_updater: nil, clip_grad_norm: nil, clear_buffer: false, learning_starts: 0,
-                     logger: nil, log_interval: 1, flatten: true, reward_key: :reward)
+                     logger: nil, log_interval: 1, flatten: true, reward_key: :reward,
+                     device: nil)
+        @device = device&.to_s
         @collector = collector
         @loss = loss
         @optimizer = optimizer
@@ -133,15 +137,17 @@ module RbTorchRLAI
       end
 
       def store(batch)
-        batch = @preprocess.call(batch) if @preprocess
+        batch = @preprocess.call(on_device(batch)) if @preprocess
         replay_buffer.extend(@flatten ? batch.flatten : batch)
       end
+
+      def on_device(dict) = device ? dict.to(device: device) : dict
 
       def optimize
         @skip_updates = false
         losses = nil
         @optim_steps.times do
-          losses = optimization_step(replay_buffer.sample)
+          losses = optimization_step(on_device(replay_buffer.sample))
           break if @skip_updates
         end
         losses

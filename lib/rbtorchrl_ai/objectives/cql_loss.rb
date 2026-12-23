@@ -26,7 +26,7 @@ module RbTorchRLAI
         @max_q_backup = max_q_backup
         @deterministic_backup = deterministic_backup
         @lagrange_thresh = lagrange_thresh
-        @log_alpha_prime = T.zeros([]).set_requires_grad(true) if with_lagrange
+        @log_alpha_prime = T.zeros([], device: device).set_requires_grad(true) if with_lagrange
       end
 
       def parameters = [*super, log_alpha_prime].compact
@@ -101,9 +101,10 @@ module RbTorchRLAI
       end
 
       def uniform_actions(example)
-        low, high = @bounds.map { |bound| Ops.as_tensor(bound).expand(example.sizes) }
+        low, high = @bounds.map { |bound| Ops.as_tensor(bound, device: example.device).expand(example.sizes) }
         width = high - low
-        action = low + (T.rand([@penalty[:samples]] + example.sizes, dtype: example.dtype) * width)
+        action = low + (T.rand([@penalty[:samples]] + example.sizes, dtype: example.dtype,
+                                                                     device: example.device) * width)
         [action, -width.log.sum([-1])]
       end
 

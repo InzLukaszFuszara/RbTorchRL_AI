@@ -30,11 +30,12 @@ module RbTorchRLAI
 
       # Rozkład [..., num_bins] dla liczb [..., 1]. Liczby spoza zakresu trafiają do skrajnego punktu.
       def encode(value)
+        follow(value)
         position = project(value).clamp(@low, @high)
         lower = (position.ge(bins).to(:int64).sum([-1], true) - 1).clamp(0, num_bins - 2)
         start, finish = [lower, lower + 1].map { |index| Ops.index(bins, index.flatten).reshape(index.sizes) }
         weight = (position - start) / (finish - start)
-        target = T.zeros(value.sizes[0...-1] + [num_bins], dtype: value.dtype)
+        target = T.zeros(value.sizes[0...-1] + [num_bins], dtype: value.dtype, device: value.device)
         target.scatter(-1, lower, 1 - weight).scatter(-1, lower + 1, weight)
       end
 
@@ -54,6 +55,11 @@ module RbTorchRLAI
       private
 
       def project(value) = value
+
+      # Punkty są na urządzeniu danych.
+      def follow(tensor)
+        @bins = Ops.on(bins, tensor)
+      end
     end
 
     # Punkty Dreamer V3: rozmieszczone gęsto wokół zera i rzadko dla dużych liczb, od -symexp(20) do symexp(20).
@@ -72,6 +78,7 @@ module RbTorchRLAI
 
       # Średnia rozkładu. Punkty przeciwnych znaków są liczone parami, więc równe wagi dają dokładnie zero.
       def decode(logits)
+        follow(logits)
         half = num_bins / 2
         weights = T.softmax(logits, -1)
         upper = weights.narrow(-1, num_bins - half, half)
@@ -89,6 +96,7 @@ module RbTorchRLAI
       end
 
       def decode(logits)
+        follow(logits)
         Modules.symexp((T.softmax(logits, -1) * bins).sum([-1], true))
       end
 

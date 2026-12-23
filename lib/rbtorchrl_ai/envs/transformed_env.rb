@@ -18,6 +18,14 @@ module RbTorchRLAI
       end
 
       # Ziarno trafia do środowiska bazowego.
+      def device = base_env.device
+
+      def to(target)
+        base_env.to(target)
+        refresh_specs
+        self
+      end
+
       def seed=(value)
         super
         base_env.seed = value if @transform&.parent

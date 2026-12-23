@@ -64,7 +64,7 @@ module RbTorchRLAI
       end
 
       def scaled_noise(size)
-        noise = T.randn([size])
+        noise = T.randn([size], device: tensor(:weight_mu).device)
         noise.sign * noise.abs.sqrt
       end
     end

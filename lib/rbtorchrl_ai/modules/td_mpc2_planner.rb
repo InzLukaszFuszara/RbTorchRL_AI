@@ -37,6 +37,11 @@ module RbTorchRLAI
       def in_keys = [*world_model.encoder.in_keys, :is_init, MEAN_KEY]
       def out_keys = [:action, [:next, MEAN_KEY]]
 
+      def to(device)
+        [world_model, policy_prior, q_ensemble].each { |part| part.to(device) }
+        self
+      end
+
       # Transformacja, która dodaje do środowiska zerową średnią planu na początku epizodu.
       def make_tensordict_primer
         Envs::TensorDictPrimer.new({ MEAN_KEY => Data::Unbounded.new(shape: [horizon, @action_dim]) })
@@ -77,7 +82,7 @@ module RbTorchRLAI
         latent = world_model.encode(dict.select(*world_model.encoder.in_keys)).get(:latent)
         batch = dict.batch_size
         latent = latent.reshape([-1, latent.size(-1)])
-        mean, std, actions, score = optimize(latent, start_mean(dict, latent.size(0)))
+        mean, std, actions, score = optimize(latent, start_mean(dict, latent))
         action = choose(actions, score)
         action += T.randn_like(action) * std.select(1, 0) if Modules.exploration_type == :random
         dict.set(:action, action.clamp(-1, 1).reshape(batch + [@action_dim]))
@@ -85,9 +90,10 @@ module RbTorchRLAI
       end
 
       # Poprzedni plan przesunięty o jeden krok, a na początku epizodu zera.
-      def start_mean(dict, rows)
+      def start_mean(dict, latent)
+        rows = latent.size(0)
         previous = dict.get(MEAN_KEY, nil)
-        fresh = T.zeros([rows, horizon, @action_dim])
+        fresh = T.zeros([rows, horizon, @action_dim], device: latent.device)
         return fresh unless previous
 
         previous = previous.reshape([rows, horizon, @action_dim])
@@ -100,7 +106,7 @@ module RbTorchRLAI
       def optimize(latent, mean)
         proposed = policy_plans(latent)
         starts = repeat(latent, @counts[:samples])
-        std = T.full(mean.sizes, @std_range.last.to_f)
+        std = T.full(mean.sizes, @std_range.last.to_f, device: mean.device)
         elites = score = nil
         @iterations.times do
           actions = T.cat([*proposed, sampled_plans(mean, std)], 1)
@@ -130,7 +136,8 @@ module RbTorchRLAI
       end
 
       def sampled_plans(mean, std)
-        noise = T.randn([mean.size(0), @counts[:samples] - @counts[:policy], horizon, @action_dim])
+        noise = T.randn([mean.size(0), @counts[:samples] - @counts[:policy], horizon, @action_dim],
+                        device: mean.device)
         (mean.unsqueeze(1) + (std.unsqueeze(1) * noise)).clamp(-1, 1)
       end
 
@@ -154,7 +161,7 @@ module RbTorchRLAI
 
       # Pierwsza akcja planu wylosowanego z prawdopodobieństwem równym jego wadze.
       def choose(elites, score)
-        gumbel = -(-T.rand(score.sizes).clamp_min(1e-20).log).log
+        gumbel = -(-T.rand(score.sizes, device: score.device).clamp_min(1e-20).log).log
         order = (score.log + gumbel).argmax(1)
         first = elites.select(2, 0)
         first.gather(1, order.reshape([-1, 1, 1]).expand([first.size(0), 1, @action_dim])).squeeze(1)

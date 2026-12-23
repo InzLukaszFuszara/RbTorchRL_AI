@@ -16,7 +16,7 @@ module RbTorchRLAI
       def call(dict)
         action = dict.get(tensor_keys[:action])
         model = actor_network.network
-        steps = T.randint(model.num_steps, action.sizes[0...-1])
+        steps = T.randint(model.num_steps, action.sizes[0...-1], device: action.device)
         noisy, noise = model.add_noise(action, steps)
         predicted = model.predict_noise(noisy, dict.get(tensor_keys[:observation]), steps.unsqueeze(-1))
         output(loss_diffusion_bc: reduce((predicted - noise).square))

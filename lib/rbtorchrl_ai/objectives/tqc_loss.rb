@@ -53,7 +53,7 @@ module RbTorchRLAI
       # Waga kwantylu: ułamek tau, gdy cel jest większy od przewidywania, a 1 - tau w przeciwnym razie.
       def quantile_weights(difference)
         count = difference.size(-2)
-        fractions = ((T.arange(count, dtype: difference.dtype) + 0.5) / count).unsqueeze(-1)
+        fractions = ((T.arange(count, dtype: difference.dtype, device: difference.device) + 0.5) / count).unsqueeze(-1)
         (fractions - difference.detach.lt(0).to(difference.dtype)).abs
       end
 

@@ -66,7 +66,7 @@ module RbTorchRLAI
       end
 
       def prior(state)
-        Array.new(2) { T.zeros([state.size(1), @latent_dim]) }
+        Array.new(2) { T.zeros([state.size(1), @latent_dim], device: state.device) }
       end
 
       def decode(memory)

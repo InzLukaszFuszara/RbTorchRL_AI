@@ -179,10 +179,10 @@ module RbTorchRLAI
 
     def convert(key, value)
       value = case value
-              when TensorDict then value
+              when TensorDict, T::Tensor then value
               when Hash then TensorDict.new(value, batch_size)
-              when Numeric, true, false then T.full(batch_size, value, dtype: Ops.infer_dtype(value))
-              else Ops.as_tensor(value)
+              when Numeric, true, false then T.full(batch_size, value, dtype: Ops.infer_dtype(value), device: device)
+              else Ops.as_tensor(value, device: device)
               end
       check_batch(key, value)
       value

@@ -63,7 +63,7 @@ module RbTorchRLAI
       end
 
       def uniform(limit)
-        (T.rand(batch_size, generator: generator) * (2 * limit)) - limit
+        (uniform_numbers(batch_size) * (2 * limit)) - limit
       end
 
       def with_observation(angle, speed)

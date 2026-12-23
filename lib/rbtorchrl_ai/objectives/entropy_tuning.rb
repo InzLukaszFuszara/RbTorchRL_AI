@@ -36,7 +36,7 @@ module RbTorchRLAI
         @fixed_alpha = fixed
         @target_entropy = target_entropy
         @log_alpha_range = range&.map { |limit| Math.log(limit) }
-        @log_alpha = T.tensor(Math.log(initial), dtype: :float32).set_requires_grad(!fixed)
+        @log_alpha = T.tensor(Math.log(initial), dtype: :float32, device: device).set_requires_grad(!fixed)
       end
 
       def alpha_loss(log_prob, dict)

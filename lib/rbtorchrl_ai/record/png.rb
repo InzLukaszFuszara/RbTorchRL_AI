@@ -38,7 +38,7 @@ module RbTorchRLAI
 
       # Każdy wiersz obrazu poprzedza bajt filtra; 0 oznacza brak filtra.
       def compress(frame, row_size)
-        bytes = frame.contiguous.to_bytes
+        bytes = frame.cpu.contiguous.to_bytes
         rows = Array.new(bytes.bytesize / row_size) { |row| "\0".b << bytes.byteslice(row * row_size, row_size) }
         Zlib::Deflate.deflate(rows.join)
       end

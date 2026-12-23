@@ -32,13 +32,13 @@ module RbTorchRLAI
       end
 
       def reset_env(_dict)
-        agents, goals = Array.new(2) { (T.rand(group_shape(2), generator: generator) * 2) - 1 }
+        agents, goals = Array.new(2) { (uniform_numbers(group_shape(2)) * 2) - 1 }
         observe(agents, T.zeros_like(agents), goals)
       end
 
       def step_env(dict)
         agents, speed, goals = dict.get(:state).reshape(batch_size + [3, n_agents, 2]).unbind(-3)
-        force = Ops.index(@directions, dict.get(%i[agents action]).flatten).reshape(group_shape(2))
+        force = Ops.index(Ops.move(@directions, device), dict.get(%i[agents action]).flatten).reshape(group_shape(2))
         speed = (speed * (1 - DAMPING)) + (force * ACCELERATION * TIME_STEP)
         agents += speed * TIME_STEP
         observe(agents, speed, goals).set(:reward, reward(agents, goals)).set(:terminated, flags)

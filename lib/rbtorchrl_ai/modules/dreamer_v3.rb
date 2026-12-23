@@ -11,7 +11,7 @@ module RbTorchRLAI
       # Wagi z obciętego rozkładu normalnego, jak w Dreamer V3, w miejscu.
       def initialize_weight(weight, in_features)
         limit = Math.erf(Math.sqrt(2))
-        noise = ((T.rand(weight.sizes) * 2) - 1) * limit
+        noise = ((T.rand(weight.sizes, device: weight.device) * 2) - 1) * limit
         T::NoGradGuard.new { weight.copy_(noise.erfinv * (Math.sqrt(2) * 1.1368 / Math.sqrt(in_features))) }
       end
 
@@ -172,7 +172,8 @@ module RbTorchRLAI
       # Próbka one-hot, przez którą gradient przechodzi jak przez prawdopodobieństwa.
       def self.sample(logits, unimix)
         probabilities = probabilities(logits, unimix)
-        drawn = T.rand(probabilities.sizes[0...-1]).unsqueeze(-1).gt(probabilities.detach.cumsum(-1))
+        drawn = T.rand(probabilities.sizes[0...-1],
+                       device: probabilities.device).unsqueeze(-1).gt(probabilities.detach.cumsum(-1))
         index = drawn.to(:int64).sum([-1], true).clamp_max(logits.size(-1) - 1)
         one_hot = T.zeros_like(probabilities).scatter(-1, index, 1.0)
         probabilities + (one_hot - probabilities).detach

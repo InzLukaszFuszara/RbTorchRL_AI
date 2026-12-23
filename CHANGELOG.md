@@ -1,5 +1,17 @@
 # Zmiany
 
+## 0.12.0
+
+Niewydana na rubygems.org. Obsługa CUDA nie została jeszcze sprawdzona na karcie NVIDIA.
+
+- Opcja `device:` w `from_env` wszystkich trenerów i w `Trainer`. Kopia uczenia zawiera też stan generatora karty.
+- `TensorDict#device` i `TensorDict#to(device:)`, `device` i `to` w specyfikacjach i środowiskach.
+- `LazyTensorStorage` z opcją `device:`, `Collector` z opcjami `policy_device:` i `storing_device:`, `Evaluator` z opcją
+  `policy_device:`.
+- `Modules.place`, `Modules.device_of` oraz `to` w modułach `TensorDict`, `DreamerV3Agent` i `TdMpc2Planner`.
+- `rake test_device` sprawdza na CPU, czy wszystkie tensory są na właściwym urządzeniu, a `test/cuda_test.rb` porównuje
+  wyniki z procesorem na maszynie z kartą.
+
 ## 0.11.0
 
 Niewydana na rubygems.org.

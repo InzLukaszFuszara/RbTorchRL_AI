@@ -53,7 +53,7 @@ module RbTorchRLAI
 
       def inverse(dict)
         index = action_index(dict.get(:action)).to(@low.dtype)
-        counts = @scalar ? @nvec.first : T.tensor(@nvec, dtype: @low.dtype)
+        counts = @scalar ? @nvec.first : T.tensor(@nvec, dtype: @low.dtype, device: @low.device)
         dict.set(:action, @low + (@range * (index + offset) / counts))
       end
 
@@ -78,7 +78,9 @@ module RbTorchRLAI
 
       # Położenie w przedziale: 0 to początek, 1 koniec.
       def offset
-        { low: 0.0, median: 0.5, high: 1.0 }.fetch(@sampling) { T.rand(@low.sizes, dtype: @low.dtype) }
+        { low: 0.0, median: 0.5, high: 1.0 }.fetch(@sampling) do
+          T.rand(@low.sizes, dtype: @low.dtype, device: @low.device)
+        end
       end
     end
 
@@ -126,7 +128,7 @@ module RbTorchRLAI
         in_keys.each do |key|
           action = dict.get(key)
           action = (action * 2) - 1 unless @standard_normal
-          dict.set(key, (action * scale) + loc)
+          dict.set(key, (action * Ops.on(scale, action)) + Ops.on(loc, action))
         end
         dict
       end
@@ -147,7 +149,7 @@ module RbTorchRLAI
       def normalize(action)
         raise 'ActionScaling has no statistics: pass loc and scale or add it to an environment' unless loc
 
-        scaled = (action - loc) / scale
+        scaled = (action - Ops.on(loc, action)) / Ops.on(scale, action)
         @standard_normal ? scaled : (scaled + 1) / 2
       end
 

@@ -47,18 +47,21 @@ module RbTorchRLAI
         run(:seed, Array.new(@count) { |index| [index, value + index] }.to_h) if @specs_ready
       end
 
+      # Środowiska składowe działają na procesorze, a na wybrane urządzenie trafiają ich wspólne wyniki.
       def reset_env(dict)
+        dict = dict&.to(device: 'cpu')
         mask = dict&.get(RESET_KEY, nil) if @current
         results = run(:reset, reset_arguments(dict, mask))
         @keys = results[0].leaf_keys unless mask
         @current = Array.new(@count) { |index| results.key?(index) ? own_entries(results[index]) : @current[index] }
-        TensorDict.stack(@current)
+        TensorDict.stack(@current).to(device: device)
       end
 
       def step_env(dict)
+        dict = dict.to(device: 'cpu')
         results = run(:step, (0...@count).to_h { |index| [index, dict[index]] }).values
         @current = results.map { |result| own_entries(result) }
-        TensorDict.stack(results)
+        TensorDict.stack(results).to(device: device)
       end
 
       def resumable? = @resumable

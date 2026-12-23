@@ -16,6 +16,12 @@ module RbTorchRLAI
         networks.uniq(&:object_id).flat_map(&:parameters)
       end
 
+      # Przenosi wagi na podane urządzenie, np. 'cuda'. Zrób to przed utworzeniem funkcji straty.
+      def to(device)
+        networks.uniq(&:object_id).each { |network| network.to(device.to_s) }
+        self
+      end
+
       # Moduły eksploracji wewnątrz obiektu.
       def explorations = []
 

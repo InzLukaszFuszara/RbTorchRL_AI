@@ -117,6 +117,12 @@ module RbTorchRLAI
         @target = TargetNetworks.new(networks)
       end
 
+      # Przenosi też sieci docelowe.
+      def to(device)
+        target.to(device)
+        super
+      end
+
       def in_keys = %i[latent action]
       def out_keys = [:q_logits]
 
@@ -213,7 +219,7 @@ module RbTorchRLAI
         T::Nn::LinearImpl.new(in_features, out_features).tap do |layer|
           weight, bias = layer.named_parameters.values_at('weight', 'bias')
           T::NoGradGuard.new do
-            weight.copy_(T.randn(weight.sizes) * std)
+            weight.copy_(T.randn(weight.sizes, device: weight.device) * std)
             bias.zero_
           end
         end

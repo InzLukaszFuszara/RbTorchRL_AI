@@ -28,9 +28,21 @@ module RbTorchRLAI
         apply(&:detach)
       end
 
+      # Urządzenie pierwszego tensora albo nil w pustym słowniku. Liczby i tablice trafiają na to samo urządzenie.
+      def device
+        @entries.each_value do |value|
+          found = value.device
+          return found if found
+        end
+        nil
+      end
+
       # Przenosi tensory na urządzenie albo zmienia ich typ.
-      def to(target)
-        apply { |tensor| tensor.to(target) }
+      def to(target = nil, device: nil)
+        apply do |tensor|
+          tensor = tensor.to(target) if target
+          device ? Ops.move(tensor, device) : tensor
+        end
       end
 
       # Zeruje wszystkie tensory w miejscu.

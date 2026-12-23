@@ -12,17 +12,18 @@ module RbTorchRLAI
       # loss_options, gae_options i collector_options trafiają do ClipPPOLoss, GAE i Collector, a pozostałe do Trainer.
       def self.from_env(env, actor:, critic:, total_frames:, frames_per_batch: 1024, minibatch_size: 256,
                         num_epochs: 4, learning_rate: 3e-4, gamma: 0.99, lmbda: 0.95, target_kl: nil, max_kl: nil,
-                        loss_options: {}, gae_options: {}, collector_options: {}, **options)
+                        loss_options: {}, gae_options: {}, collector_options: {}, device: nil, **options)
+        Modules.place(device, actor, critic)
         loss = Objectives::ClipPPOLoss.new(actor, critic, normalize_advantage: true, **loss_options)
         optimizer = T::Optim::Adam.new(loss.parameters, lr: learning_rate)
         minibatch = [minibatch_size, frames_per_batch].min
+        frames = { frames_per_batch: frames_per_batch, total_frames: total_frames }
         trainer = new(
-          collector: Collectors::Collector.new(env, actor, frames_per_batch: frames_per_batch,
-                                                           total_frames: total_frames, **collector_options),
+          collector: Collectors::Collector.new(env, actor, policy_device: device, **frames, **collector_options),
           loss: loss, optimizer: optimizer, replay_buffer: epoch_buffer(frames_per_batch, minibatch),
           preprocess: Objectives::GAE.new(gamma: gamma, lmbda: lmbda, value_network: critic, **gae_options),
           optim_steps: num_epochs * frames_per_batch.fdiv(minibatch).ceil,
-          clear_buffer: true, clip_grad_norm: 1.0, **options
+          clear_buffer: true, clip_grad_norm: 1.0, device: device, **options
         )
         trainer.attach(KLAdaptiveLR.new(optimizer, target_kl: target_kl)) if target_kl
         trainer.attach(KLStopping.new(max_kl)) if max_kl
@@ -66,8 +67,9 @@ module RbTorchRLAI
       def self.from_env(env, network:, total_frames:, frames_per_batch: 64, batch_size: 64, buffer_size: 100_000,
                         learning_rate: 5e-4, gamma: 0.99, n_steps: 1, tau: 0.005, utd_ratio: 0.25,
                         eps_init: 1.0, eps_end: 0.05, annealing_num_steps: total_frames / 4, prioritized: false,
-                        learning_starts: 1000, loss_options: {}, collector_options: {}, **options)
+                        learning_starts: 1000, loss_options: {}, collector_options: {}, device: nil, **options)
         actor = network.is_a?(Modules::QValueActor) ? network : Modules::QValueActor.new(network, spec: env.action_spec)
+        Modules.place(device, actor)
         loss = Objectives::DQNLoss.new(actor, double_dqn: true, loss_function: :smooth_l1, **loss_options)
         loss.make_value_estimator(:td0, gamma: gamma)
         exploration = Modules::EGreedyModule.new(spec: env.action_spec, eps_init: eps_init, eps_end: eps_end,
@@ -75,10 +77,10 @@ module RbTorchRLAI
         steps = n_steps > 1 ? { postproc: Data::MultiStep.new(gamma: gamma, n_steps: n_steps) } : {}
         collector = Collectors::Collector.new(env, Modules::TensorDictSequential.new(actor, exploration),
                                               frames_per_batch: frames_per_batch, total_frames: total_frames,
-                                              **steps, **collector_options)
+                                              policy_device: device, **steps, **collector_options)
         assemble(loss, collector, learning_rate: learning_rate, tau: tau, utd_ratio: utd_ratio,
                                   buffer_size: buffer_size, batch_size: batch_size, prioritized: prioritized,
-                                  learning_starts: learning_starts, clip_grad_norm: 10.0, **options)
+                                  learning_starts: learning_starts, clip_grad_norm: 10.0, device: device, **options)
           .on(:batch_done) { |_, batch| exploration.step(batch.numel) }
       end
     end
@@ -92,15 +94,17 @@ module RbTorchRLAI
       def self.from_env(env, actor:, qvalue:, total_frames:, frames_per_batch: 8, batch_size: 256,
                         buffer_size: 1_000_000, learning_rate: 3e-4, gamma: 0.99, tau: 0.005, utd_ratio: 1.0,
                         init_random_frames: 1000, prioritized: false, loss_options: {}, collector_options: {},
-                        **options)
+                        device: nil, **options)
+        Modules.place(device, actor, qvalue)
         loss = Objectives::SACLoss.new(actor, qvalue, action_spec: env.action_spec, **loss_options)
         loss.make_value_estimator(:td0, gamma: gamma)
         collector = Collectors::Collector.new(env, actor, frames_per_batch: frames_per_batch,
                                                           total_frames: total_frames,
-                                                          init_random_frames: init_random_frames, **collector_options)
+                                                          init_random_frames: init_random_frames, policy_device: device,
+                                                          **collector_options)
         assemble(loss, collector, learning_rate: learning_rate, tau: tau, utd_ratio: utd_ratio,
                                   buffer_size: buffer_size, batch_size: batch_size, prioritized: prioritized,
-                                  learning_starts: init_random_frames, **options)
+                                  learning_starts: init_random_frames, device: device, **options)
       end
     end
   end
