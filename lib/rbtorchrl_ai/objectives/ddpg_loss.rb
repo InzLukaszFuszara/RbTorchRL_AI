@@ -26,7 +26,7 @@ module RbTorchRLAI
 
       def next_value(dict)
         T::NoGradGuard.new do
-          following = target_actor_network.call(Envs.step_mdp(dict))
+          following = target_actor_network.call(Objectives.next_states(dict))
           state_action_values(target_qvalue_networks, following).squeeze(0)
         end
       end

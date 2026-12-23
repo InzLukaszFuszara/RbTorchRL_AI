@@ -13,8 +13,8 @@ Każda wersja jest gotowa, gdy:
 | Wersja | Temat | Stan |
 | --- | --- | --- |
 | [0.1.0](#010--pełna-ścieżka-uczenia) | Pełna ścieżka uczenia | gotowa |
-| [0.2.0](#020--pozostałe-metody-off-policy) | Pozostałe metody off-policy | planowana |
-| [0.3.0](#030--sieci-rekurencyjne-i-trajektorie) | Sieci rekurencyjne i trajektorie | planowana |
+| [0.2.0](#020--pozostałe-metody-off-policy) | Pozostałe metody off-policy | gotowa |
+| [0.3.0](#030--sieci-rekurencyjne-i-trajektorie) | Sieci rekurencyjne i trajektorie | gotowa |
 | [0.4.0](#040--obrazy-i-kolejne-transformacje) | Obrazy i kolejne transformacje | planowana |
 | [0.5.0](#050--równoległe-zbieranie-danych) | Równoległe zbieranie danych | planowana |
 | [0.6.0](#060--uczenie-offline-i-duże-bufory) | Uczenie offline i duże bufory | planowana |
@@ -37,20 +37,21 @@ Każda wersja jest gotowa, gdy:
 
 ## 0.2.0 – pozostałe metody off-policy
 
-- [ ] `DistributionalDQNLoss` (C51) z `DistributionalQValueActor`
-- [ ] `CQLLoss`, `DiscreteCQLLoss`, `DiscreteIQLLoss`
-- [ ] `REDQLoss`, `CrossQLoss` z `BatchRenorm1d`, `TQCLoss`
-- [ ] Rozkłady `TruncatedNormal`, `NormalParamExtractor` z wyborem odwzorowania, `Ordinal`
-- [ ] Wektorowe wersje GAE i TD(lambda) dla długich trajektorii
-- [ ] `CompositeDistribution`: kilka akcji w jednej polityce
+- [x] `DistributionalDQNLoss` (C51) z `DistributionalQValueActor`
+- [x] `CQLLoss`, `DiscreteCQLLoss`, `DiscreteIQLLoss`
+- [x] `REDQLoss`, `CrossQLoss` z `BatchRenorm1d`, `TQCLoss`
+- [x] Rozkłady `TruncatedNormal`, `Ordinal` i wybór odwzorowania w `NormalParamExtractor`
+- [x] Wektorowe wersje GAE i TD(lambda) dla długich trajektorii
+- [x] `CompositeDistribution`: kilka akcji w jednej polityce
+- [x] Przykłady C51 i CrossQ
 
 ## 0.3.0 – sieci rekurencyjne i trajektorie
 
-- [ ] `LSTMModule`, `GRUModule` z resetem stanu na granicy epizodów
-- [ ] `TensorDictPrimer`, `BurnInTransform`, `set_recurrent_mode`
-- [ ] `split_trajectories`, dopełnianie i maski trajektorii o różnych długościach
-- [ ] `PrioritizedSliceSampler`
-- [ ] Przykład: rekurencyjne PPO w środowisku z ukrytą prędkością
+- [x] `LSTMModule`, `GRUModule` z resetem stanu na granicy epizodów
+- [x] `TensorDictPrimer`, `BurnInTransform`, `with_recurrent_mode` (`set_recurrent_mode` w TorchRL)
+- [x] `split_trajectories`, dopełnianie i maski trajektorii o różnych długościach
+- [x] `PrioritizedSliceSampler`
+- [x] Przykład: rekurencyjne PPO w środowisku z ukrytą prędkością
 
 ## 0.4.0 – obrazy i kolejne transformacje
 

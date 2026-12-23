@@ -2,6 +2,14 @@
 
 module RbTorchRLAI
   module Objectives
+    # Włącza tryb sekwencji modułów rekurencyjnych na czas call.
+    module SequenceMode
+      def call(...)
+        Modules.with_recurrent_mode(true) { super }
+      end
+    end
+    private_constant :SequenceMode
+
     # Klasa bazowa funkcji straty.
     #
     # call(dict) zwraca TensorDict: wpisy loss_* podlegają optymalizacji, pozostałe są miarami.
@@ -28,6 +36,12 @@ module RbTorchRLAI
         @value_estimator = nil
       end
 
+      # Funkcje straty przetwarzają sieci rekurencyjne na całych sekwencjach.
+      def self.inherited(subclass)
+        super
+        subclass.prepend(SequenceMode)
+      end
+
       # Zmienia nazwy używanych wpisów, np. set_keys(reward: :shaped_reward).
       def set_keys(**keys)
         unknown = keys.keys - tensor_keys.keys
@@ -52,9 +66,9 @@ module RbTorchRLAI
         []
       end
 
-      # Parametry do optymalizacji, bez sieci docelowych.
+      # Parametry do optymalizacji, bez sieci docelowych. Część wspólna aktora i krytyka jest liczona raz.
       def parameters
-        networks.flat_map(&:parameters)
+        networks.flat_map(&:networks).uniq(&:object_id).flat_map(&:parameters)
       end
 
       # Wybiera estymator celu: nazwę z VALUE_ESTIMATORS, klasę albo gotowy obiekt.

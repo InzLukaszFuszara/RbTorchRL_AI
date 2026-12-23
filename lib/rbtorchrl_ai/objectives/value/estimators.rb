@@ -70,7 +70,9 @@ module RbTorchRLAI
       end
 
       def guarded(&block)
-        @differentiable ? block.call : T::NoGradGuard.new(&block)
+        Modules.with_recurrent_mode(true) do
+          @differentiable ? block.call : T::NoGradGuard.new(&block)
+        end
       end
 
       def write_values(dict, target_network)
@@ -81,7 +83,7 @@ module RbTorchRLAI
       def following_value(dict, network)
         return dict.get([:next, tensor_keys[:value]]) unless network
 
-        value_of(network, Envs.step_mdp(dict))
+        value_of(network, Objectives.next_states(dict))
       end
 
       def value_of(network, dict)

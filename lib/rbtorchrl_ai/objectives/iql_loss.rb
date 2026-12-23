@@ -40,11 +40,25 @@ module RbTorchRLAI
       end
 
       def qvalue_loss(dict)
-        next_value = T::NoGradGuard.new { state_value(Envs.step_mdp(dict)) }
+        next_value = T::NoGradGuard.new { state_value(Objectives.next_states(dict)) }
         target = bootstrap(dict, next_value)
         predicted = state_action_values(qvalue_networks, dict)
         store_priority(dict, (predicted - target).square)
         reduce(ensemble_loss(predicted, target), dict)
+      end
+    end
+
+    # IQL dla akcji dyskretnych. Sieci wartości zwracają :action_value dla każdej akcji.
+    class DiscreteIQLLoss < IQLLoss
+      def initialize(actor_network, qvalue_network, value_network, action_space: :categorical, **options)
+        super(actor_network, qvalue_network, value_network, **options)
+        @action_space = action_space
+      end
+
+      private
+
+      def state_action_values(networks, dict, _action = nil)
+        select_values(evaluate(networks, dict, :action_value), dict, @action_space)
       end
     end
   end

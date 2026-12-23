@@ -54,6 +54,13 @@ module RbTorchRLAI
         (0...size).step(length).map { |start| self[start...(start + length)] }
       end
 
+      # Kroki start...(start + length) wybranego wymiaru wsadu.
+      def narrow(position, start, length)
+        position = Ops.wrap(position, dim)
+        shape = batch_size.dup.tap { |sizes| sizes[position] = length }
+        batch_apply(shape) { |tensor, _| tensor.narrow(position, start, length) }
+      end
+
       # Ujednolica układ pamięci wszystkich tensorów.
       def contiguous
         apply(&:contiguous)

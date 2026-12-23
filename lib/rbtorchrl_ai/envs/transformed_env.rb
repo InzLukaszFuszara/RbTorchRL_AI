@@ -36,7 +36,7 @@ module RbTorchRLAI
 
       def step_env(dict)
         input = transform.inverse(dict.clone(recurse: false))
-        transform.step(input, with_done(base_env.step_env(input)))
+        transform.step(input, keep_preset(input, with_done(base_env.step_env(input))))
       end
 
       def close

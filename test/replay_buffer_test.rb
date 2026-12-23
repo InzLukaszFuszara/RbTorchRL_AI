@@ -123,6 +123,41 @@ class ReplayBufferTest < TorchTest
     assert_equal [[0, 1], [2, 3], [3, 4]], to_a(buffer.sample(100).reshape(-1, 2)[:value]).uniq.sort
   end
 
+  def test_prioritized_slice_sampler_prefers_high_priority_starts
+    sampler = D::PrioritizedSliceSampler.new(12, slice_len: 3, alpha: 1.0, beta: 1.0, seed: 0)
+    buffer = buffer(size: 12, sampler: sampler)
+    source = data(16)
+    [4, 9].each { |index| source[:next, :done][index].fill_(true) }
+    buffer.extend(source[0...10])
+    buffer.sample(3)
+    buffer.extend(source[10..])
+    # Wartości 7 i 12 leżą na pozycjach 7 i 0; wartość 8 (pozycja 8) nie może zaczynać fragmentu.
+    buffer.update_priority((0...12).to_a, [3.0] + ([0.0] * 6) + [1.0, 100.0] + ([0.0] * 3))
+    batch = buffer.sample(6000).reshape(-1, 3)
+    counts = to_a(batch[:value]).tally
+    assert_equal [[7, 8, 9], [12, 13, 14]], counts.keys.sort
+    assert_in_delta 0.75, counts[[12.0, 13.0, 14.0]] / 2000.0, 0.04
+    ratio = batch[:priority_weight].masked_select(batch[:value].select(1, 0).unsqueeze(-1).eq(7).expand([2000, 3]))
+    others = batch[:priority_weight].masked_select(batch[:value].select(1, 0).unsqueeze(-1).eq(12).expand([2000, 3]))
+    assert_in_delta 3.0, ratio.mean.item / others.mean.item, 1e-3
+    assert_raises(ArgumentError) { buffer.sample(4) }
+  end
+
+  def test_slice_samplers_survive_saving_a_full_buffer
+    [D::SliceSampler.new(slice_len: 3, seed: 0),
+     D::PrioritizedSliceSampler.new(6, slice_len: 3, alpha: 0.5, beta: 0.5, seed: 0)].each do |sampler|
+      Dir.mktmpdir do |directory|
+        source = buffer(size: 6, sampler: sampler)
+        source.extend(data(6))
+        source.extend(data(2, 6))
+        source.save(directory)
+        source.load(directory)
+        assert_equal [[2, 3, 4], [3, 4, 5], [4, 5, 6], [5, 6, 7]],
+                     to_a(source.sample(300).reshape(-1, 3)[:value]).uniq.sort
+      end
+    end
+  end
+
   def test_max_value_writer
     buffer = buffer(size: 3, writer: D::MaxValueWriter.new)
     buffer.extend(data(3))

@@ -45,16 +45,14 @@ module RbTorchRLAI
       def qvalue_loss(dict)
         target = bootstrap(dict, next_value(dict))
         values = action_values(qvalue_networks, dict)
-        action = dict.get(tensor_keys[:action])
-        predicted = Objectives.select_action_value(@action_space, action.expand([values.size(0)] + action.sizes),
-                                                   values)
+        predicted = select_values(values, dict, @action_space)
         store_priority(dict, (predicted - target).abs)
         reduce(ensemble_loss(predicted, target), dict)
       end
 
       def next_value(dict)
         T::NoGradGuard.new do
-          following = Envs.step_mdp(dict)
+          following = Objectives.next_states(dict)
           probs = actor_network.dist(following).probs
           values = action_values(target_qvalue_networks, following).amin([0])
           (probs * (values - (log_of(probs) * alpha))).sum([-1])

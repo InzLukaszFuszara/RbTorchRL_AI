@@ -23,14 +23,22 @@ module RbTorchRLAI
       def networks = [value_network]
 
       def call(dict)
-        values = value_network.call(dict.clone(recurse: false)).get(:action_value)
-        predicted = Objectives.select_action_value(action_space, dict.get(tensor_keys[:action]), values)
-        target = value_estimator.value_estimate(dict, next_value: next_value(dict)).squeeze(-1)
-        dict.set(tensor_keys[:priority], (predicted - target).detach.square.unsqueeze(-1))
-        output(loss: reduce(Objectives.distance_loss(predicted, target, @loss_function), dict))
+        predicted = Objectives.select_action_value(action_space, dict.get(tensor_keys[:action]), action_values(dict))
+        output(loss: value_loss(dict, predicted))
       end
 
       private
+
+      def action_values(dict)
+        value_network.call(dict.clone(recurse: false)).get(:action_value)
+      end
+
+      # Strata względem celu. Zapisuje priorytety w słowniku.
+      def value_loss(dict, predicted)
+        target = value_estimator.value_estimate(dict, next_value: next_value(dict)).squeeze(-1)
+        dict.set(tensor_keys[:priority], (predicted - target).detach.square.unsqueeze(-1))
+        reduce(Objectives.distance_loss(predicted, target, @loss_function), dict)
+      end
 
       def default_keys
         super.merge(value: :chosen_action_value)
@@ -38,7 +46,7 @@ module RbTorchRLAI
 
       def next_value(dict)
         T::NoGradGuard.new do
-          following = Envs.step_mdp(dict)
+          following = Objectives.next_states(dict)
           target = target_network.call(following.clone(recurse: false))
           next target.get(:chosen_action_value) unless @double_dqn
 

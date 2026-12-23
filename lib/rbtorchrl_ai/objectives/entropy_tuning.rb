@@ -12,7 +12,10 @@ module RbTorchRLAI
 
       # Bieżąca wartość współczynnika, bez gradientu.
       def alpha
-        T::NoGradGuard.new { log_alpha.exp }
+        T::NoGradGuard.new do
+          log_alpha.clamp_(*@log_alpha_range) if @log_alpha_range
+          log_alpha.exp
+        end
       end
 
       def state_dict
@@ -26,16 +29,28 @@ module RbTorchRLAI
 
       private
 
-      def setup_alpha(initial, target_entropy, fixed)
+      # range: [najmniejsza, największa] dopuszczalna wartość alpha.
+      def setup_alpha(initial, target_entropy, fixed, range: nil)
         raise ArgumentError, "alpha_init must be positive, got #{initial}" unless initial.positive?
 
         @fixed_alpha = fixed
         @target_entropy = target_entropy
+        @log_alpha_range = range&.map { |limit| Math.log(limit) }
         @log_alpha = T.tensor(Math.log(initial), dtype: :float32).set_requires_grad(!fixed)
       end
 
       def alpha_loss(log_prob, dict)
         reduce(-log_alpha * (log_prob.detach + target_entropy), dict)
+      end
+
+      # Entropia docelowa dla akcji ciągłych: podana wartość albo minus liczba wymiarów akcji.
+      def continuous_target_entropy(value, spec)
+        return value unless value == :auto
+
+        spec ||= actor_network.spec
+        raise ArgumentError, 'target_entropy: :auto needs action_spec' unless spec
+
+        -spec.shape.last.to_f
       end
     end
   end

@@ -15,7 +15,7 @@ module RbTorchRLAI
         check_shapes(value, next_value, reward, done, terminated)
         delta = reward + (next_value * ~terminated * gamma) - value
         discount = (~done).to(value.dtype) * gamma * lmbda
-        advantage = backward_scan(time_dim, delta, discount) { |carry, (step, factor)| step + (carry * factor) }
+        advantage = discounted_sum(delta, discount, time_dim)
         [advantage, advantage + value]
       end
 
@@ -44,13 +44,10 @@ module RbTorchRLAI
       def td_lambda_return_estimate(gamma, lmbda, next_value, reward, done, terminated = done, time_dim: -2)
         check_shapes(next_value, reward, done, terminated)
         following = next_value * ~terminated
-        stop = done.to(reward.dtype)
-        gamma = gamma.is_a?(T::Tensor) ? gamma.expand(reward.sizes) : T.full_like(reward, gamma)
-        initial = following.select(time_dim, following.size(time_dim) - 1)
-        backward_scan(time_dim, reward, gamma, following, stop, initial: initial) do |carry, (gain, rate, value, ended)|
-          carry = (carry * (1 - ended)) + (value * ended)
-          gain + (rate * ((value * (1 - lmbda)) + (carry * lmbda)))
-        end
+        ongoing = (~done).to(reward.dtype)
+        gains = reward + (following * (1 - (ongoing * lmbda)) * gamma)
+        discount = ongoing * gamma * lmbda
+        discounted_sum(gains + last_value(following, discount, time_dim), discount, time_dim)
       end
 
       def td_lambda_advantage_estimate(gamma, lmbda, value, next_value, reward, done, terminated = done, time_dim: -2)
@@ -69,7 +66,7 @@ module RbTorchRLAI
         ahead = (~terminated).to(reward.dtype) * gamma
         delta = rho * (reward + (ahead * next_value) - value)
         discount = (~done).to(reward.dtype) * gamma * ratio.clamp_max(c_thresh)
-        target = value + backward_scan(time_dim, delta, discount) { |carry, (step, factor)| step + (carry * factor) }
+        target = value + discounted_sum(delta, discount, time_dim)
         [rho * (reward + (ahead * shifted_target(target, next_value, done, time_dim)) - value), target]
       end
 
@@ -77,17 +74,34 @@ module RbTorchRLAI
       def reward2go(reward, done, gamma, time_dim: -2)
         check_shapes(reward, done)
         discount = (~done).to(reward.dtype) * gamma
-        backward_scan(time_dim, reward, discount) { |carry, (gain, factor)| gain + (carry * factor) }
+        discounted_sum(reward, discount, time_dim)
       end
 
-      # Przechodzi czas od końca. Blok otrzymuje poprzedni wynik i przekroje tensorów.
-      def backward_scan(time_dim, *tensors, initial: nil)
-        steps = tensors.map { |tensor| tensor.unbind(time_dim) }.transpose
-        carry = initial || T.zeros_like(steps.last.first)
-        results = steps.reverse.map { |slices| carry = yield(carry, slices) }
-        T.stack(results.reverse, time_dim)
+      # Rozwiązuje y[t] = x[t] + c[t] * y[t + 1] dla całego czasu naraz.
+      #
+      # Każdy krok podwaja liczbę zsumowanych chwil, więc zamiast pętli po czasie jest log2(czas) działań na tensorach.
+      def discounted_sum(values, discount, dim)
+        length = values.size(dim)
+        offset = 1
+        while offset < length
+          rest = length - offset
+          ahead = discount.narrow(dim, 0, rest) * values.narrow(dim, offset, rest)
+          values = T.cat([values.narrow(dim, 0, rest) + ahead, values.narrow(dim, rest, offset)], dim)
+          rest -= offset
+          discount = discount.narrow(dim, 0, rest) * discount.narrow(dim, offset, rest) if rest.positive?
+          offset *= 2
+        end
+        values
       end
-      private_class_method :backward_scan
+      private_class_method :discounted_sum
+
+      # Wkład wartości stanu po ostatniej chwili.
+      def last_value(following, discount, dim)
+        last = following.size(dim) - 1
+        tail = (following * discount).narrow(dim, last, 1)
+        last.zero? ? tail : T.cat([T.zeros_like(following.narrow(dim, 0, last)), tail], dim)
+      end
+      private_class_method :last_value
 
       def shifted_target(target, next_value, done, time_dim)
         length = target.size(time_dim)

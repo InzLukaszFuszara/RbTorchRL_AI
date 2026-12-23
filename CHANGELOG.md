@@ -1,5 +1,32 @@
 # Zmiany
 
+## 0.3.0
+
+Niewydana na rubygems.org.
+
+- `LSTMModule` i `GRUModule` z resetem stanu na granicy epizodów oraz `Modules.with_recurrent_mode`. Funkcje straty
+  i estymatory wartości przetwarzają sieci rekurencyjne na całych sekwencjach.
+- `TensorDictPrimer`, `BurnInTransform`, `Collectors.split_trajectories` i `PrioritizedSliceSampler`.
+- `SliceSampler` oznacza początek fragmentu wpisem `:is_init`.
+- Elementem bufora może być cała sekwencja; `Trainer` ma opcję `flatten`.
+- Środowisko zachowuje wpisy, które polityka zapisała w `:next`.
+- `TensorDictSequential` zakończony `QValueActor` działa jako sieć `DQNLoss`. `TensorDict#narrow`.
+- Naprawione: `parameters` podaje wagi wspólne dla aktora i krytyka raz, a nie dwa razy.
+- Naprawione: `SliceSampler` pamięta po wczytaniu bufora z dysku, gdzie zaczynają się najstarsze dane.
+- Naprawione: częściowy reset `SerialEnv` ze środowiskami o niepustym wsadzie, gdy polityka zapisuje własne wpisy.
+
+## 0.2.0
+
+Niewydana na rubygems.org.
+
+- Nowe funkcje straty: `DistributionalDQNLoss` (C51) z `DistributionalQValueActor`, `CQLLoss`, `DiscreteCQLLoss`,
+  `DiscreteIQLLoss`, `REDQLoss`, `CrossQLoss` i `TQCLoss`.
+- Nowe rozkłady: `TruncatedNormal`, `Ordinal`, `OneHotOrdinal` i `Composite` dla polityk z kilkoma akcjami.
+- `BatchRenorm1d`, `StateIndependentScale`, opcja `norm_class` w `MLP` i `scale_mapping` w `NormalParamExtractor`.
+- GAE, TD(lambda), V-trace i `reward2go` działają na całych trajektoriach zamiast w pętli po czasie.
+  GAE dla 16 trajektorii po 1000 kroków zajmuje około 3 ms zamiast 43 ms.
+- Naprawione: `TD3Loss` i `TD3BCLoss` przyjmują `action_spec` środowiska z niepustym `batch_size`.
+
 ## 0.1.0
 
 Pierwsza wersja, niewydana na rubygems.org.

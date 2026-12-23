@@ -9,8 +9,9 @@ class ReadmeTest < TorchTest
   def test_examples_run
     examples = README.scan(/^```ruby\n(.*?)^```/m).flatten
     refute_empty examples
+    scope = Module.new
     output, = capture_io do
-      examples.each { |code| Module.new.module_eval(code, 'README.md') }
+      examples.each { |code| scope.module_eval(code, 'README.md') }
     end
     assert_equal "[4, 50]\n[4, 50, 1]\n", output
   end

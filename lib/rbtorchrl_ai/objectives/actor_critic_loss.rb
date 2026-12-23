@@ -36,6 +36,12 @@ module RbTorchRLAI
         end
       end
 
+      # Wartości akcji ze słownika dla każdej sieci: [liczba sieci, *wsad].
+      def select_values(values, dict, action_space)
+        action = dict.get(tensor_keys[:action])
+        Objectives.select_action_value(action_space, action.expand([values.size(0)] + action.sizes), values)
+      end
+
       # Cel wspólny dla wszystkich sieci.
       def bootstrap(dict, next_value)
         value_estimator.value_estimate(dict, next_value: next_value.unsqueeze(-1)).squeeze(-1)

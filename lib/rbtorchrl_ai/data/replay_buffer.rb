@@ -10,7 +10,8 @@ module RbTorchRLAI
     #   buffer.extend(env.rollout(100))
     #   batch = buffer.sample
     #
-    # Próbka zawiera wpis :index z pozycjami elementów. Metody można wywoływać z wielu wątków.
+    # Elementem może być krok albo cała sekwencja [czas]. Próbka zawiera wpis :index z pozycjami
+    # elementów. Metody można wywoływać z wielu wątków.
     class ReplayBuffer
       include Enumerable
 
@@ -49,8 +50,7 @@ module RbTorchRLAI
 
         batch = @lock.synchronize do
           indices, info = sampler.sample(storage, count)
-          info.each_with_object(storage.get(indices)) { |(key, value), result| result.set(key, value) }
-              .set(:index, T.tensor(indices, dtype: :int64))
+          add_entries(storage.get(indices), info.merge(index: T.tensor(indices, dtype: :int64)))
         end
         transform ? transform.call(batch) : batch
       end
@@ -82,7 +82,8 @@ module RbTorchRLAI
 
       # Zmienia priorytety na podstawie próbki z wpisem priority_key zapisanym przez funkcję straty.
       def update_tensordict_priority(dict, priority_key: :td_error)
-        update_priority(dict.get(:index), dict.get(priority_key).reshape([dict.size, -1]).amax([1]))
+        index = dict.get(:index).reshape([dict.size, -1]).select(1, 0)
+        update_priority(index, dict.get(priority_key).reshape([dict.size, -1]).amax([1]))
       end
 
       def size
@@ -123,6 +124,15 @@ module RbTorchRLAI
         writer.cursor = state.delete(:cursor).item if writer.respond_to?(:cursor=)
         sampler.load_state_dict(state.to_h)
         self
+      end
+
+      private
+
+      # Wpisy opisujące elementy powtarza wzdłuż pozostałych wymiarów wsadu.
+      def add_entries(batch, entries)
+        shape = batch.batch_size
+        entries.each { |key, value| batch.set(key, value.dim < shape.size ? Ops.expand_right(value, shape) : value) }
+        batch
       end
     end
 

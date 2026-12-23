@@ -5,7 +5,8 @@ module RbTorchRLAI
     # Losuje fragmenty kolejnych kroków jednej trajektorii, np. do sieci rekurencyjnych.
     #
     # Dane muszą być zapisane w kolejności czasu. Próbka ma wsad [batch_size]; po reshape(-1, slice_len)
-    # każdy wiersz jest fragmentem. Koniec fragmentu jest oznaczony wpisem [:next, :truncated].
+    # każdy wiersz jest fragmentem. Koniec fragmentu jest oznaczony wpisem [:next, :truncated], a początek
+    # wpisem :is_init, jeśli dane go zawierają (transformacja InitTracker).
     class SliceSampler < Sampler
       attr_reader :slice_len, :end_key, :traj_key
 
@@ -32,18 +33,42 @@ module RbTorchRLAI
       end
 
       def sample(storage, batch_size)
-        check_not_empty(storage)
-        unless (batch_size % slice_len).zero?
-          raise ArgumentError, "batch_size #{batch_size} is not a multiple of slice_len #{slice_len}"
-        end
+        count = slice_count(batch_size)
+        allowed = starts(storage)
+        slices(storage, Array.new(count) { allowed.sample(random: random) })
+      end
 
+      # Liczba fragmentów w partii.
+      def slice_count(batch_size)
+        return batch_size / slice_len if (batch_size % slice_len).zero?
+
+        raise ArgumentError, "batch_size #{batch_size} is not a multiple of slice_len #{slice_len}"
+      end
+
+      # Pozycje, od których można zacząć fragment. Do następnego zapisu zwraca tę samą tablicę.
+      def starts(storage)
+        check_not_empty(storage)
         @starts ||= valid_starts(storage)
         raise "No trajectory has #{slice_len} consecutive steps" if @starts.empty?
 
-        indices = Array.new(batch_size / slice_len) { @starts.sample(random: random) }.flat_map do |start|
-          Array.new(slice_len) { |offset| (start + offset) % storage.size }
-        end
-        [indices, { %i[next truncated] => slice_ends(storage, indices) }]
+        @starts
+      end
+
+      # Pozycje fragmentów o podanych początkach i wpisy oznaczające ich granice.
+      def slices(storage, first)
+        indices = first.flat_map { |start| Array.new(slice_len) { |offset| (start + offset) % storage.size } }
+        [indices, boundaries(storage, indices)]
+      end
+
+      # Pozycja ostatniego zapisu; wyznacza początek danych w pełnej pamięci.
+      def state_dict
+        @last_written ? { last_written: T.tensor(@last_written, dtype: :int64) } : {}
+      end
+
+      def load_state_dict(state)
+        @last_written = state[:last_written]&.item
+        @starts = nil
+        self
       end
 
       private
@@ -68,10 +93,18 @@ module RbTorchRLAI
         ids.each_index.map { |index| ids[index] != ids[(index + 1) % ids.size] }
       end
 
-      def slice_ends(storage, indices)
-        marks = T.tensor(Array.new(indices.size) { |position| ((position + 1) % slice_len).zero? }).unsqueeze(-1)
-        stored = storage.get(indices).get(%i[next truncated], nil)
-        stored ? marks | stored : marks
+      def boundaries(storage, indices)
+        stored = storage.get(indices)
+        ends = marks(indices.size, slice_len - 1)
+        ends |= stored.get(%i[next truncated]) if stored.key?(%i[next truncated])
+        entries = { %i[next truncated] => ends }
+        entries[:is_init] = marks(indices.size, 0) | stored.get(:is_init) if stored.key?(:is_init)
+        entries
+      end
+
+      # Maska [size, 1] wskazująca krok position w każdym fragmencie.
+      def marks(size, position)
+        T.tensor(Array.new(size) { |index| index % slice_len == position }).unsqueeze(-1)
       end
     end
   end

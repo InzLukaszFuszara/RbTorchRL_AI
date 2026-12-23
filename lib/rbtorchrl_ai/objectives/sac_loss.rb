@@ -11,18 +11,23 @@ module RbTorchRLAI
       def initialize(actor_network, qvalue_network, alpha_init: 1.0, target_entropy: :auto, action_spec: nil,
                      fixed_alpha: false, **options)
         super(actor_network, qvalue_network, **options)
-        setup_alpha(alpha_init, target_entropy == :auto ? auto_entropy(action_spec) : target_entropy, fixed_alpha)
+        setup_alpha(alpha_init, continuous_target_entropy(target_entropy, action_spec), fixed_alpha)
       end
 
       def call(dict)
         qvalue_loss = qvalue_loss(dict)
         action, log_prob = actor_network.dist(dict).rsample_and_log_prob
-        actor = (log_prob * alpha) - frozen_values(dict, action).amin([0])
+        actor = (log_prob * alpha) - actor_value(dict, action)
         output(loss_actor: reduce(actor, dict), loss_qvalue: qvalue_loss, loss_alpha: alpha_loss(log_prob, dict),
                alpha: alpha, entropy: -log_prob.detach.mean)
       end
 
       private
+
+      # Wartość akcji w stracie aktora.
+      def actor_value(dict, action)
+        frozen_values(dict, action).amin([0])
+      end
 
       def qvalue_loss(dict)
         target = bootstrap(dict, next_value(dict))
@@ -33,17 +38,10 @@ module RbTorchRLAI
 
       def next_value(dict)
         T::NoGradGuard.new do
-          following = Envs.step_mdp(dict)
+          following = Objectives.next_states(dict)
           action, log_prob = actor_network.dist(following).rsample_and_log_prob
           state_action_values(target_qvalue_networks, following, action).amin([0]) - (log_prob * alpha)
         end
-      end
-
-      def auto_entropy(spec)
-        spec ||= actor_network.spec
-        raise ArgumentError, 'target_entropy: :auto needs action_spec' unless spec
-
-        -spec.shape.last.to_f
       end
     end
   end

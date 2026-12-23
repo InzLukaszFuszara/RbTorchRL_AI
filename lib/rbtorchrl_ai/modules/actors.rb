@@ -125,6 +125,7 @@ module RbTorchRLAI
 
       private
 
+      # Wartości akcji po zastosowaniu maski.
       def allowed(dict)
         values = dict.get(:action_value)
         action_mask_key ? values.masked_fill(~dict.get(action_mask_key), -Float::INFINITY) : values
@@ -132,6 +133,41 @@ module RbTorchRLAI
 
       def one_hot(index, values)
         T.one_hot(index, values.size(-1)).to(:bool)
+      end
+    end
+
+    # Polityka zachłanna dla sieci zwracającej rozkład wartości każdej akcji (C51).
+    #
+    # Wynik sieci ma kształt [*wsad, atomy, akcje], np. MLP z out_features: [51, 4]. Wpis :action_value
+    # zawiera logarytmy prawdopodobieństw atomów.
+    class DistributionalQValueActor < QValueActor
+      attr_reader :support
+
+      # support: rosnące, równo oddalone wartości atomów, np. T.linspace(-10, 10, 51).
+      def initialize(network, support:, **options)
+        super(network, **options)
+        @out_keys = %i[action_value action]
+        @support = Ops.as_tensor(support).to(:float32)
+      end
+
+      def call(dict)
+        dict.set(:action_value, T.log_softmax(evaluate(dict), -2))
+        index = expected(dict).argmax(-1)
+        dict.set(:action, action_space == :one_hot ? one_hot(index, dict.get(:action_value)) : index)
+      end
+      alias forward call
+
+      # Numery akcji zapisanych w postaci action_space.
+      def action_index(action)
+        action_space == :one_hot ? action.to(:int64).argmax(-1) : action
+      end
+
+      private
+
+      # Wartości oczekiwane akcji, z maską.
+      def expected(dict)
+        values = (dict.get(:action_value).exp * support.unsqueeze(-1)).sum([-2])
+        action_mask_key ? values.masked_fill(~dict.get(action_mask_key), -Float::INFINITY) : values
       end
     end
   end

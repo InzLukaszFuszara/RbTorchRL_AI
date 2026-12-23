@@ -46,16 +46,19 @@ module RbTorchRLAI
       attr_reader :in_features, :out_features
 
       # num_cells to szerokości warstw ukrytych albo jedna szerokość powtórzona depth razy.
-      # out_features może być tablicą: wynik otrzymuje wtedy ten kształt. layer_class: zmienia warstwę liniową.
+      # out_features może być tablicą: wynik otrzymuje wtedy ten kształt. layer_class: zmienia warstwę liniową,
+      # a norm_class: dodaje po niej normalizację, np. BatchRenorm1d.
       def initialize(in_features:, out_features:, num_cells: [32, 32, 32], depth: nil, activation: :tanh,
-                     activate_last_layer: false, layer_class: T::Nn::LinearImpl)
+                     activate_last_layer: false, layer_class: T::Nn::LinearImpl, norm_class: nil)
         super('MLP')
         @in_features = in_features
         @out_features = Array(out_features)
         cells = num_cells.is_a?(Integer) ? [num_cells] * (depth || 3) : num_cells
         sizes = [in_features, *cells, @out_features.inject(:*)]
-        layers = sizes.each_cons(2).flat_map { |from, to| [layer_class.new(from, to), build(activation)] }
-        layers.pop unless activate_last_layer
+        last = activate_last_layer ? sizes.size : sizes.size - 2
+        layers = sizes.each_cons(2).with_index.flat_map do |(from, to), index|
+          [layer_class.new(from, to), *([norm_class&.new(to), build(activation)] if index < last)].compact
+        end
         @layers = register_module('layers', T::Nn::Sequential.new(*layers))
       end
 
@@ -137,22 +140,58 @@ module RbTorchRLAI
       alias call forward
     end
 
-    # Dzieli ostatni wymiar na średnią i dodatnie odchylenie: softplus przesunięty tak, by zero dawało bias.
-    class NormalParamExtractor < T::Nn::Module
-      extend Rebuildable
-
+    # Odwzorowania dowolnej liczby na dodatnie odchylenie.
+    module ScaleMapping
+      FUNCTIONS = { softplus: ->(value) { T.softplus(value) }, exp: ->(value) { T.exp(value) },
+                    relu: ->(value) { T.relu(value) } }.freeze
       MIN_VALUE = 0.01
       private_constant :MIN_VALUE
 
-      def initialize(bias: 1.0, scale_lb: 1e-4)
+      module_function
+
+      # mapping: nazwa z FUNCTIONS, Proc albo :biased_softplus, czyli softplus przesunięty tak, by zero dawało bias.
+      def build(mapping, bias)
+        return mapping if mapping.respond_to?(:call)
+        return FUNCTIONS.fetch(mapping) { raise ArgumentError, "Unknown mapping #{mapping.inspect}" } unless
+          mapping == :biased_softplus
+
+        shift = Math.log(Math.exp(bias - MIN_VALUE) - 1)
+        ->(value) { T.softplus(value + shift) + MIN_VALUE }
+      end
+    end
+
+    # Dzieli ostatni wymiar na średnią i dodatnie odchylenie.
+    class NormalParamExtractor < T::Nn::Module
+      extend Rebuildable
+
+      # scale_mapping: opisuje ScaleMapping.build.
+      def initialize(scale_mapping: :biased_softplus, bias: 1.0, scale_lb: 1e-4)
         super('NormalParamExtractor')
-        @shift = Math.log(Math.exp(bias - MIN_VALUE) - 1)
+        @mapping = ScaleMapping.build(scale_mapping, bias)
         @scale_lb = scale_lb
       end
 
       def forward(input)
         loc, scale = input.chunk(2, -1)
-        [loc, (T.softplus(scale + @shift) + MIN_VALUE).clamp_min(@scale_lb)]
+        [loc, @mapping.call(scale).clamp_min(@scale_lb)]
+      end
+      alias call forward
+    end
+
+    # Dodaje do średniej uczone odchylenie niezależne od stanu.
+    class StateIndependentScale < T::Nn::Module
+      extend Rebuildable
+
+      # size to liczba wymiarów akcji.
+      def initialize(size, scale_mapping: :exp, bias: 1.0, scale_lb: 1e-4, init_value: 0.0)
+        super('StateIndependentScale')
+        @parameter = register_parameter('state_independent_scale', T.full([size], init_value.to_f))
+        @mapping = ScaleMapping.build(scale_mapping, bias)
+        @scale_lb = scale_lb
+      end
+
+      def forward(loc)
+        [loc, @mapping.call(@parameter.expand(loc.sizes)).clamp_min(@scale_lb)]
       end
       alias call forward
     end

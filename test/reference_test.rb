@@ -10,6 +10,7 @@ class ReferenceTest < TorchTest
   EPS = 1e-4
 
   # Klasa straty, budowa sieci i opcje. Opcje odpowiadają tools/torchrl_reference.py.
+  ALPHA = { alpha_init: 0.5, target_entropy: -2.0 }.freeze
   CASES = {
     dqn: [:DQNLoss, %i[q_actor], {}],
     double_dqn: [:DQNLoss, %i[q_actor], { double_dqn: true }],
@@ -18,7 +19,7 @@ class ReferenceTest < TorchTest
     ddpg: [:DDPGLoss, %i[deterministic_actor q_network], {}],
     td3: [:TD3Loss, %i[deterministic_actor q_network], { bounds: [-1.0, 1.0] }],
     td3_bc: [:TD3BCLoss, %i[deterministic_actor q_network], { bounds: [-1.0, 1.0] }],
-    sac: [:SACLoss, %i[tanh_actor q_network], { alpha_init: 0.5, target_entropy: -2.0 }],
+    sac: [:SACLoss, %i[tanh_actor q_network], ALPHA],
     discrete_sac: [:DiscreteSACLoss, %i[discrete_actor discrete_q_network],
                    { num_actions: ACTIONS, action_space: :one_hot, alpha_init: 0.5, target_entropy: 0.7 }],
     iql: [:IQLLoss, %i[tanh_actor q_network critic], { expectile: 0.7, temperature: 3.0 }],
@@ -28,10 +29,25 @@ class ReferenceTest < TorchTest
     clip_ppo_value: [:ClipPPOLoss, %i[normal_actor critic], { clip_value: 0.2, critic_coeff: 0.5 }],
     kl_ppo: [:KLPENPPOLoss, %i[normal_actor critic], { beta: 0.7, increment: 1.0 }],
     reinforce: [:ReinforceLoss, %i[normal_actor critic], {}],
-    bc: [:BCLoss, %i[normal_actor], {}]
+    bc: [:BCLoss, %i[normal_actor], {}],
+    redq: [:REDQLoss, %i[tanh_actor q_network], { num_qvalue_nets: 3, **ALPHA }],
+    crossq: [:CrossQLoss, %i[tanh_actor normalized_q_network], ALPHA],
+    tqc: [:TQCLoss, %i[tanh_actor quantile_network],
+          { num_qvalue_nets: 2, top_quantiles_to_drop_per_net: 1, **ALPHA }],
+    cql: [:CQLLoss, %i[tanh_actor q_network], { num_random: 4, **ALPHA }],
+    cql_lagrange: [:CQLLoss, %i[tanh_actor q_network],
+                   { num_random: 4, with_lagrange: true, lagrange_thresh: 0.3, min_q_weight: 2.0, temperature: 1.5,
+                     deterministic_backup: false, **ALPHA }],
+    cql_max_backup: [:CQLLoss, %i[tanh_actor q_network], { num_random: 4, max_q_backup: true, **ALPHA }],
+    # TorchRL 0.15 pomija tu sieć docelową, więc porównanie jest możliwe tylko bez niej.
+    discrete_cql: [:DiscreteCQLLoss, %i[q_actor], { delay_value: false }],
+    discrete_iql: [:DiscreteIQLLoss, %i[discrete_actor discrete_q_network critic],
+                   { action_space: :one_hot, expectile: 0.7, temperature: 3.0 }],
+    distributional_dqn: [:DistributionalDQNLoss, %i[distributional_actor], { gamma: 0.9 }]
   }.freeze
   # TorchRL zwraca maksima tylko w DDPG, a wariancję i ESS liczy po pierwszym wymiarze wsadu, tu [2, 6] zamiast [12].
   UNCOMPARED = %w[pred_value_max target_value_max explained_variance ESS].freeze
+  BUFFERS = %w[running_mean running_var num_batches_tracked].freeze
   ON_POLICY = %i[a2c ppo clip_ppo clip_ppo_value kl_ppo reinforce].freeze
 
   def test_every_reference_case_is_covered
@@ -58,7 +74,17 @@ class ReferenceTest < TorchTest
 
   def test_distributions_match_torchrl
     input = Reference.tensors(Reference::DATA.dig('distributions', 'input'))
-    compare(Reference::DATA.dig('distributions', 'output'), { **continuous(input), **discrete(input) })
+    actual = { **continuous(input), **truncated(input), **discrete(input) }
+    compare(Reference::DATA.dig('distributions', 'output'), actual)
+  end
+
+  def test_batch_renorm_matches_torchrl
+    reference = Reference::DATA['batch_renorm']
+    batches = Reference.tensor(reference['input']).unbind(0)
+    layer = Modules::BatchRenorm1d.new(ACT, warmup_steps: 0)
+    outputs = batches.map { |batch| layer.forward(batch) }
+    layer.eval
+    assert_close Reference.tensor(reference['output']), T.stack([*outputs, layer.forward(batches.first)], 0)
   end
 
   private
@@ -82,28 +108,41 @@ class ReferenceTest < TorchTest
       extracted_loc: extracted[0], extracted_scale: extracted[1] }
   end
 
+  def truncated(input)
+    loc, scale, value = input.values_at(:loc, :scale, :value)
+    truncated = Distributions::TruncatedNormal.new(loc: loc, scale: scale, low: -2.0, high: 2.0)
+    exponential = Modules::NormalParamExtractor.new(scale_mapping: :exp).forward(T.cat([loc, scale], -1))
+    { truncated_log_prob: truncated.log_prob(value), truncated_mean: truncated.mean, truncated_mode: truncated.mode,
+      truncated_entropy: truncated.entropy, exp_scale: exponential.last }
+  end
+
   def discrete(input)
     masked = Distributions::Categorical.new(logits: input[:logits], mask: input[:mask])
     one_hot = Distributions::OneHotCategorical.new(logits: input[:logits])
-    { masked_log_prob: masked.log_prob(T.zeros([5], dtype: :int64)), categorical_entropy: one_hot.entropy,
+    { ordinal_logits: Distributions::Ordinal.new(scores: input[:logits]).logits,
+      masked_log_prob: masked.log_prob(T.zeros([5], dtype: :int64)), categorical_entropy: one_hot.entropy,
       categorical_log_prob: one_hot.log_prob(one_hot.mode) }
   end
 
   def check_loss(name, reference)
     loss = build_loss(name)
     networks = load_networks(loss, reference['networks'])
-    batch = TensorDict.new(Reference.tensors(reference['input']), [2, 6])
+    input = Reference.tensors(reference['input'])
+    batch = TensorDict.new(input, input[:observation].sizes[0...-1])
     losses = without_noise { loss.call(batch) }
     check_outputs(reference['output'], losses)
-    loss.total(losses).backward
-    networks.each { |network, state| check_gradients(network, state['grads']) }
+    losses.keys.grep(/^loss/).map { |key| losses[key] }.inject(:+).backward
+    networks.each do |network, state|
+      check_gradients(network, state['grads'])
+      check_buffers(network, state['weights'])
+    end
     check_extras(reference, loss, batch)
   end
 
   def build_loss(name)
     type, networks, options = CASES.fetch(name)
     loss = Objectives.const_get(type).new(*networks.map { |network| send(network) }, **options)
-    return loss if name == :bc
+    return loss if %i[bc distributional_dqn].include?(name)
 
     estimator = ON_POLICY.include?(name) ? :gae : :td0
     estimator = :td_lambda if name == :dqn_td_lambda
@@ -130,13 +169,15 @@ class ReferenceTest < TorchTest
 
   # Nazwy warstw: layers.0.weight w Ruby to 0.weight w Pythonie.
   def find(state, name)
-    Reference.tensor(state.fetch(name.to_s.sub('layers.', '')))
+    name = name.to_s.sub('layers.', '')
+    Reference.tensor(state.fetch(name) { state.fetch("0.#{name}") })
   end
 
   def without_noise(&block)
-    T.stub(:randn_like, ->(tensor, **) { T.zeros_like(tensor) }) do
-      T.stub(:randn, ->(size, **options) { T.zeros(size, **options) }, &block)
-    end
+    stubs = { randn_like: ->(tensor, **) { T.zeros_like(tensor) }, randperm: ->(count) { T.arange(count) },
+              randn: ->(size, **options) { T.zeros(size, **options) },
+              rand: ->(size, **options) { T.full(size, 0.5, **options) } }
+    stubs.inject(block) { |inner, (name, stub)| ->(*) { T.stub(name, stub, &inner) } }.call
   end
 
   # Miary, które TorchRL zwraca bez uśredniania, są porównywane jako średnie.
@@ -162,14 +203,21 @@ class ReferenceTest < TorchTest
     end
   end
 
+  def check_buffers(network, expected)
+    network.named_buffers.each do |name, buffer|
+      assert_close find(expected, name), buffer, name if BUFFERS.include?(name.to_s.split('.').last)
+    end
+  end
+
   def check_extras(reference, loss, batch)
     if reference['priority']
       expected = Reference.tensor(reference['priority'])
-      assert_close expected.reshape([2, 6, 1]), batch[:td_error], 'priority', tolerance: EPS
+      assert_close expected.reshape(batch.batch_size + [1]), batch[:td_error], 'priority', tolerance: EPS
     end
-    return unless reference['log_alpha_grad']
-
-    assert_close Reference.tensor(reference['log_alpha_grad']), loss.log_alpha.grad, 'log_alpha', tolerance: EPS
+    %i[log_alpha log_alpha_prime].each do |name|
+      expected = reference["#{name}_grad"]
+      assert_close Reference.tensor(expected), loss.public_send(name).grad, name, tolerance: EPS if expected
+    end
   end
 
   def mlp(inputs, outputs)
@@ -186,6 +234,21 @@ class ReferenceTest < TorchTest
 
   def q_network
     Modules::ValueOperator.new(mlp(OBS + ACT, 1), in_keys: %i[observation action])
+  end
+
+  def normalized_q_network
+    network = Modules::MLP.new(in_features: OBS + ACT, out_features: 1, num_cells: [8],
+                               norm_class: Modules::BatchRenorm1d)
+    Modules::ValueOperator.new(network, in_keys: %i[observation action])
+  end
+
+  def quantile_network
+    Modules::ValueOperator.new(mlp(OBS + ACT, 5), in_keys: %i[observation action])
+  end
+
+  def distributional_actor
+    Modules::DistributionalQValueActor.new(mlp(OBS, [7, ACTIONS]), action_space: :one_hot,
+                                                                   support: T.linspace(-2.0, 2.0, 7))
   end
 
   def critic

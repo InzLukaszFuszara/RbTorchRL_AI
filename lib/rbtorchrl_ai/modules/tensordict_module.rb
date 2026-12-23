@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'forwardable'
+
 module RbTorchRLAI
   module Modules
     # Wspólne operacje modułów pracujących na TensorDict: parametry, tryb pracy i zapis stanu.
@@ -9,8 +11,9 @@ module RbTorchRLAI
         []
       end
 
+      # Sieć użyta w kilku miejscach jest liczona raz.
       def parameters
-        networks.flat_map(&:parameters)
+        networks.uniq(&:object_id).flat_map(&:parameters)
       end
 
       def train(enabled: true)
@@ -96,11 +99,16 @@ module RbTorchRLAI
       end
     end
 
-    # Wykonuje moduły po kolei.
+    # Wykonuje moduły po kolei. Jeśli ostatni jest polityką zachłanną, np. QValueActor, całość może być siecią
+    # funkcji straty DQN.
     class TensorDictSequential
+      extend Forwardable
       include ModuleState
 
       attr_reader :modules
+
+      # Opis akcji ostatniego modułu.
+      def_delegators :last_module, :action_space, :support, :action_index
 
       def initialize(*modules)
         @modules = modules.flatten
@@ -140,6 +148,10 @@ module RbTorchRLAI
           copy.instance_variable_set(:@modules, modules.map { |item| Modules.deep_copy(item) })
         end
       end
+
+      private
+
+      def last_module = modules.last
     end
   end
 end

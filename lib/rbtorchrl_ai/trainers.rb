@@ -19,9 +19,10 @@ module RbTorchRLAI
 
       # preprocess: obiekt z metodą call, np. estymator GAE.
       # learning_starts: liczba kroków przed pierwszą optymalizacją.
+      # flatten: false zapisuje w buforze całe sekwencje [czas] zamiast kroków, np. dla sieci rekurencyjnych.
       def initialize(collector:, loss:, optimizer:, replay_buffer:, optim_steps: 1, preprocess: nil,
                      target_updater: nil, clip_grad_norm: nil, clear_buffer: false, learning_starts: 0,
-                     logger: nil, log_interval: 1)
+                     logger: nil, log_interval: 1, flatten: true)
         @collector = collector
         @loss = loss
         @optimizer = optimizer
@@ -34,6 +35,7 @@ module RbTorchRLAI
         @learning_starts = learning_starts
         @logger = logger
         @log_interval = log_interval
+        @flatten = flatten
         @hooks = EVENTS.to_h { |event| [event, []] }
         @optim_count = @batch_count = 0
       end
@@ -89,7 +91,7 @@ module RbTorchRLAI
 
       def store(batch)
         batch = @preprocess.call(batch) if @preprocess
-        replay_buffer.extend(batch.flatten)
+        replay_buffer.extend(@flatten ? batch.flatten : batch)
       end
 
       def optimize

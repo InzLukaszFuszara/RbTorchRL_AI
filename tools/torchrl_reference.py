@@ -3,7 +3,7 @@
 Użycie: python3 -B tools/torchrl_reference.py test/fixtures/torchrl.json
 Wymaga: pip install torch==2.15.0 torchrl==0.15.0 tensordict
 
-Szum losowy (torch.normal, randn_like) jest zastąpiony zerami, a testy Ruby robią to samo, więc wyniki
+Szum losowy (torch.normal, randn_like, uniform_) jest zastąpiony zerami, a testy Ruby robią to samo, więc wyniki
 metod losowych (SAC, TD3) można porównać bezpośrednio. Wagi sieci docelowych to połowa wag uczonych.
 """
 import json
@@ -17,9 +17,12 @@ from torch import nn
 from torch.distributions.utils import _standard_normal  # noqa: F401
 from torchrl.data import Bounded, MultiStep, OneHot
 from torchrl.envs import PendulumEnv
-from torchrl.modules import (Actor, IndependentNormal, MaskedCategorical, MLP, ProbabilisticActor, QValueActor,
-                             TanhNormal, ValueOperator)
-from torchrl.modules.distributions import OneHotCategorical
+from torchrl.collectors.utils import split_trajectories
+from torchrl.envs.transforms import BurnInTransform
+from torchrl.modules import (Actor, BatchRenorm1d, DistributionalQValueActor, GRUModule, IndependentNormal, LSTMModule,
+                             MaskedCategorical, MLP, set_recurrent_mode,
+                             ProbabilisticActor, QValueActor, TanhNormal, TruncatedNormal, ValueOperator)
+from torchrl.modules.distributions import OneHotCategorical, Ordinal
 from torchrl import objectives as obj
 from torchrl.objectives.value import functional as vf
 
@@ -31,7 +34,9 @@ def no_noise():
     """Zastępuje losowy szum zerami."""
     torch.distributions.normal._standard_normal = lambda shape, dtype, device: torch.zeros(
         shape, dtype=dtype, device=device)
+    torch.normal = lambda mean, std, **kw: mean.clone()
     torch.randn_like = lambda x, **kw: torch.zeros_like(x)
+    torch.randperm = lambda n, **kw: torch.arange(n)
 
 
 def plain(value):
@@ -82,7 +87,11 @@ def run(loss, data, names, targets=(), estimator=None):
         loss.make_value_estimator(kind, **hp)
     before = data.clone()
     halve_targets(loss, targets)
+    # CQL losuje akcje z rozkładu jednostajnego na [-1, 1]; zastępuje je środek przedziału.
+    uniform = torch.Tensor.uniform_
+    torch.Tensor.uniform_ = lambda self, *args, **kw: self.zero_()
     out = loss(data)
+    torch.Tensor.uniform_ = uniform
     total = sum(v for k, v in out.items() if k.startswith("loss"))
     total.backward()
     result = {"input": plain(before), "output": plain(out), "networks": {}}
@@ -92,6 +101,8 @@ def run(loss, data, names, targets=(), estimator=None):
         result["priority"] = plain(data["td_error"])
     if getattr(loss, "log_alpha", None) is not None and loss.log_alpha.grad is not None:
         result["log_alpha_grad"] = plain(loss.log_alpha.grad)
+    if getattr(loss, "log_alpha_prime", None) is not None:
+        result["log_alpha_prime_grad"] = plain(loss.log_alpha_prime.grad)
     return result
 
 
@@ -141,6 +152,7 @@ def distribution_cases():
     index = torch.zeros(5, dtype=torch.long)
     extracted = NormalParamExtractor()(torch.cat([loc, scale], -1))
     other = IndependentNormal(loc * 0.5, scale + 0.3)
+    truncated = TruncatedNormal(loc, scale, low=-2.0, high=2.0)
     return {
         "input": plain({"loc": loc, "scale": scale, "value": value, "logits": logits, "mask": mask}),
         "output": plain({
@@ -148,6 +160,10 @@ def distribution_cases():
             "tanh_loc_log_prob": squashed.log_prob(value),
             "normal_log_prob": normal.log_prob(value), "normal_entropy": normal.entropy(),
             "normal_kl": torch.distributions.kl_divergence(normal, other),
+            "truncated_log_prob": truncated.log_prob(value), "truncated_mean": truncated.mean,
+            "truncated_mode": truncated.mode, "truncated_entropy": truncated.entropy(),
+            "ordinal_logits": Ordinal(logits).logits,
+            "exp_scale": NormalParamExtractor("exp")(torch.cat([loc, scale], -1))[1],
             "masked_log_prob": masked.log_prob(index),
             "categorical_entropy": one_hot.entropy(), "categorical_log_prob": one_hot.log_prob(one_hot.mode),
             "extracted_loc": extracted[0], "extracted_scale": extracted[1]})}
@@ -217,6 +233,128 @@ def value_cases():
     return cases
 
 
+def ensemble_cases():
+    gamma = (obj.ValueEstimators.TD0, {"gamma": 0.9})
+    names, targets = ["actor_network", "qvalue_network"], ["qvalue_network"]
+    alpha = {"alpha_init": 0.5, "target_entropy": -2.0}
+    cases = {"redq": run(obj.REDQLoss(gaussian_actor(), qnet(), num_qvalue_nets=3, **alpha),
+                         transitions(continuous_actions()), names, targets, gamma)}
+    normalized = ValueOperator(MLP(in_features=OBS + ACT, out_features=1, num_cells=[8], activation_class=nn.Tanh,
+                                   norm_class=BatchRenorm1d, norm_kwargs={"num_features": 8}),
+                               in_keys=["observation", "action"])
+    cases["crossq"] = run(obj.CrossQLoss(gaussian_actor(), normalized, **alpha),
+                          transitions(continuous_actions()).reshape(-1), names, (), gamma)
+    quantiles = ValueOperator(mlp(OBS + ACT, 5), in_keys=["observation", "action"])
+    cases["tqc"] = run(obj.TQCLoss(gaussian_actor(), quantiles, num_qvalue_nets=2, top_quantiles_to_drop_per_net=1,
+                                   **alpha), transitions(continuous_actions()), names, targets, gamma)
+    options = {"cql": {}, "cql_lagrange": {"with_lagrange": True, "lagrange_thresh": 0.3, "min_q_weight": 2.0,
+                                           "temperature": 1.5, "deterministic_backup": False},
+               "cql_max_backup": {"max_q_backup": True}}
+    for name, kwargs in options.items():
+        cases[name] = run(obj.CQLLoss(gaussian_actor(), qnet(), num_random=4, **alpha, **kwargs),
+                          transitions(continuous_actions()), names, targets, gamma)
+    return cases
+
+
+def discrete_cases():
+    gamma = (obj.ValueEstimators.TD0, {"gamma": 0.9})
+    value = ["value_network"]
+    cases = {"discrete_cql": run(obj.DiscreteCQLLoss(q_actor(), action_space="one-hot"),
+                                 transitions(one_hot_actions()), value, value, gamma)}
+    net = TensorDictModule(mlp(OBS, N), in_keys=["observation"], out_keys=["logits"])
+    actor = ProbabilisticActor(net, in_keys=["logits"], distribution_class=OneHotCategorical)
+    qvalue = TensorDictModule(mlp(OBS, N), in_keys=["observation"], out_keys=["state_action_value"])
+    cases["discrete_iql"] = run(obj.DiscreteIQLLoss(actor, qvalue, critic(), action_space="one-hot", expectile=0.7,
+                                                    temperature=3.0),
+                                transitions(one_hot_actions().long()), ["actor_network", "qvalue_network", *value],
+                                ["qvalue_network"], gamma)
+    network = nn.Sequential(MLP(in_features=OBS, out_features=[7, N], num_cells=[8], activation_class=nn.Tanh),
+                            nn.LogSoftmax(-2))
+    actor = DistributionalQValueActor(network, in_keys=["observation"], spec=OneHot(N),
+                                      support=torch.linspace(-2.0, 2.0, 7))
+    cases["distributional_dqn"] = run(obj.DistributionalDQNLoss(actor, gamma=0.9),
+                                      transitions(one_hot_actions()).reshape(-1), value, value)
+    return cases
+
+
+def batch_renorm_case():
+    layer = BatchRenorm1d(ACT, warmup_steps=0)
+    batches = [torch.randn(5, ACT) * (i + 1) + i for i in range(3)]
+    outputs = [layer(batch).detach() for batch in batches]
+    layer.eval()
+    outputs.append(layer(batches[0]).detach())
+    return {"input": plain(torch.stack(batches)), "output": plain(torch.stack(outputs))}
+
+
+def recurrent_data(states):
+    """Przejścia z początkami epizodów wewnątrz sekwencji i zapisanymi stanami sieci."""
+    is_init = torch.zeros(BATCH, TIME, 1, dtype=torch.bool)
+    is_init[0, 2] = is_init[1, 0] = is_init[1, 3] = is_init[1, 5] = True
+    data = transitions(continuous_actions(), {"action_log_prob": torch.randn(BATCH, TIME) * 0.3 - 2,
+                                              "is_init": is_init})
+    data["next", "is_init"] = torch.zeros_like(is_init)
+    data["next", "done"][..., :-1, :] = is_init[..., 1:, :]
+    data["next", "terminated"] = data["next", "done"].clone()
+    for key, size in states.items():
+        data[key] = torch.randn(BATCH, TIME, *size)
+        data["next", key] = torch.randn(BATCH, TIME, *size)
+    return data
+
+
+def recurrent_cases():
+    keys = {"in_key": "observation", "out_key": "features"}
+    lstm = {"recurrent_state_h": (2, 5), "recurrent_state_c": (2, 5)}
+    modules = {"lstm": (LSTMModule(OBS, 5, num_layers=2, **keys), lstm),
+               "gru": (GRUModule(OBS, 5, num_layers=2, **keys), {"recurrent_state": (2, 5)}),
+               "gru_bidirectional": (GRUModule(OBS, 5, bidirectional=True, **keys), {"recurrent_state": (2, 5)})}
+    cases = {}
+    for name, (module, states) in modules.items():
+        data = recurrent_data(states)
+        case = {"weights": [plain(p) for p in module.parameters()], "input": plain(data)}
+        for mode in (True, False):
+            with set_recurrent_mode(mode), torch.no_grad():
+                out = module(data.clone())
+            case["sequence" if mode else "steps"] = plain(out.select("features", *[("next", key) for key in states]))
+        with torch.no_grad(), set_recurrent_mode(True):
+            case["burn_in"] = plain(BurnInTransform([module], burn_in=2)(data.clone()).select(*states))
+        cases[name] = case
+
+    loss = recurrent_ppo()
+    data = recurrent_data({"actor_h": (1, 5), "actor_c": (1, 5), "critic_state": (1, 5)})
+    nets = [loss.actor_network_params, loss.critic_network_params]
+    parameters = [p for net in nets for p in net.values(True, True)]
+    case = {"input": plain(data)}
+    with set_recurrent_mode(True):
+        loss.value_estimator(data, params=loss.critic_network_params, target_params=loss.target_critic_network_params)
+    case["advantage"] = plain(data["advantage"])
+    out = loss(data)
+    grads = torch.autograd.grad(sum(v for k, v in out.items() if k.startswith("loss_")), parameters)
+    case["losses"] = plain({k: v for k, v in out.items() if k.startswith("loss_")})
+    named = [k for net in nets for k in net.keys(True, True)]
+    case["weights"] = {str(i) + "." + ".".join(k): plain(p) for i, (k, p) in enumerate(zip(named, parameters))}
+    case["grads"] = {str(i) + "." + ".".join(k): plain(g) for i, (k, g) in enumerate(zip(named, grads))}
+    cases["ppo"] = case
+
+    data = recurrent_data({})
+    cases["split"] = {"input": plain(data), "output": plain(split_trajectories(data.clone()))}
+    return cases
+
+
+def recurrent_ppo():
+    lstm = LSTMModule(OBS, 5, in_keys=["observation", "actor_h", "actor_c"],
+                      out_keys=["features", ("next", "actor_h"), ("next", "actor_c")])
+    head = TensorDictModule(nn.Sequential(nn.Linear(5, 2 * ACT), NormalParamExtractor()), in_keys=["features"],
+                            out_keys=["loc", "scale"])
+    actor = ProbabilisticActor(TensorDictSequential(lstm, head), in_keys=["loc", "scale"],
+                               distribution_class=IndependentNormal, return_log_prob=True)
+    gru = GRUModule(OBS, 5, in_keys=["observation", "critic_state"],
+                    out_keys=["critic_features", ("next", "critic_state")])
+    value = TensorDictSequential(gru, ValueOperator(nn.Linear(5, 1), in_keys=["critic_features"]))
+    loss = obj.ClipPPOLoss(actor, value, clip_epsilon=0.1)
+    loss.make_value_estimator(obj.ValueEstimators.GAE, gamma=0.9, lmbda=0.8, deactivate_vmap=True)
+    return loss
+
+
 def policy_cases():
     gae = (obj.ValueEstimators.GAE, {"gamma": 0.9, "lmbda": 0.8})
     names = ["actor_network", "critic_network"]
@@ -270,7 +408,10 @@ def main():
     # Dane wejściowe są losowane przez torch.randn, którego no_noise nie zmienia.
     no_noise()
     result = {"versions": {"torch": torch.__version__, "torchrl": torchrl.__version__}, "functional": functional,
-              "distributions": distributions, "data": no_noise_after, "losses": {**value_cases(), **policy_cases()}}
+              "distributions": distributions, "data": no_noise_after, "losses": {**value_cases(), **policy_cases(),
+                                                                                **ensemble_cases(), **discrete_cases()}}
+    result["batch_renorm"] = batch_renorm_case()
+    result["recurrent"] = recurrent_cases()
     with open(sys.argv[1], "w", encoding="utf-8") as file:
         json.dump(result, file)
 
