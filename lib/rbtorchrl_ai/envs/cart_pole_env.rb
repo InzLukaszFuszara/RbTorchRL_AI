@@ -39,6 +39,22 @@ module RbTorchRLAI
                                                 .set(:terminated, failed.unsqueeze(-1))
       end
 
+      def render_shape = [96, 144, 3]
+
+      # Szerokość obrazu odpowiada dozwolonym położeniom wózka.
+      def render(dict)
+        position, _, angle, = dict.get(:state).unbind(-1)
+        middle = (position * (72 / MAX_POSITION)) + 72
+        level = T.full_like(middle, 76)
+        joint = T.stack([middle, level], -1)
+        tip = T.stack([middle + (angle.sin * 56), level - (angle.cos * 56)], -1)
+        body = [-9, 9].map { |shift| T.stack([middle + shift, level], -1) }
+        Drawing.render(render_shape, batch_size,
+                       [Drawing::Segment.new(from: [0, 82], to: [144, 82], width: 1.5, color: [120, 120, 120]),
+                        Drawing::Segment.new(from: body.first, to: body.last, width: 11, color: [40, 40, 40]),
+                        Drawing::Segment.new(from: joint, to: tip, width: 5, color: [202, 152, 101])])
+      end
+
       private
 
       def make_specs

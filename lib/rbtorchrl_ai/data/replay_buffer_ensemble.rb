@@ -59,6 +59,26 @@ module RbTorchRLAI
         raise NotImplementedError, 'Extend one of the buffers: ensemble[0].extend(dict)'
       end
 
+      def clear
+        buffers.each(&:clear)
+        self
+      end
+
+      # Zapisuje każdy bufor w osobnym podkatalogu.
+      def save(directory)
+        FileUtils.mkdir_p(directory)
+        each_directory(directory) { |buffer, path| buffer.save(path) }
+        TensorDict.new({ random: Ops.random_state(@random) }).save(File.join(directory, 'state.pt'))
+        self
+      end
+
+      # Odtwarza bufory zapisane przez save. Używaj wyłącznie zaufanych plików.
+      def load(directory)
+        each_directory(directory) { |buffer, path| buffer.load(path) }
+        @random = Ops.random_from_state(TensorDict.load(File.join(directory, 'state.pt')).get(:random))
+        self
+      end
+
       # Przekazuje priorytety do buforów, z których pochodzą elementy.
       def update_tensordict_priority(dict, priority_key: :td_error)
         owners = Ops.flat_values(dict.get(:buffer_ids).reshape([dict.size, -1]).select(1, 0))
@@ -67,6 +87,10 @@ module RbTorchRLAI
       end
 
       private
+
+      def each_directory(directory)
+        buffers.each_with_index { |buffer, number| yield buffer, File.join(directory, "buffer#{number}") }
+      end
 
       def normalize(weights)
         valid = weights.size == buffers.size && weights.none?(&:negative?) && weights.sum.positive?

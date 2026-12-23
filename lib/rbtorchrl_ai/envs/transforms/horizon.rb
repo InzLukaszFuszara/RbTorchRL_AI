@@ -73,6 +73,15 @@ module RbTorchRLAI
         raise ArgumentError, "Add StepCounter before RandomTruncationTransform: no entry #{@step_count_key.inspect}"
       end
 
+      def state_dict
+        TensorDict.new(@horizons ? { horizons: T.tensor(@horizons, dtype: :int64) } : {})
+      end
+
+      def load_state_dict(state)
+        @horizons = Ops.flat_values(state.get(:horizons))
+        self
+      end
+
       private
 
       def next_horizon(random)

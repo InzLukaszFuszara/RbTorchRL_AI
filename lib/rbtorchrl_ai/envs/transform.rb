@@ -42,6 +42,10 @@ module RbTorchRLAI
         dict
       end
 
+      # Stan potrzebny do wznowienia uczenia, np. statystyki normalizacji.
+      def state_dict = TensorDict.new
+      def load_state_dict(_state) = self
+
       def transform_observation_spec(spec)
         transform_specs(spec, in_keys.zip(out_keys))
       end
@@ -111,6 +115,21 @@ module RbTorchRLAI
       def reset(dict, fresh) = transforms.inject(fresh) { |result, transform| transform.reset(dict, result) }
       def step(dict, following) = transforms.inject(following) { |result, transform| transform.step(dict, result) }
       def inverse(dict) = transforms.reverse.inject(dict) { |result, transform| transform.inverse(result) }
+
+      def state_dict
+        TensorDict.new(transforms.each_with_index.to_h do |transform, index|
+          [:"transform#{index}", transform.state_dict]
+        end)
+      end
+
+      # Transformacje bez stanu nie mają wpisu, bo zapis na dysk pomija puste słowniki.
+      def load_state_dict(state)
+        transforms.each_with_index do |transform, index|
+          part = state.get(:"transform#{index}", nil)
+          transform.load_state_dict(part) if part && !part.leaf_keys.empty?
+        end
+        self
+      end
 
       %i[transform_observation_spec transform_reward_spec transform_action_spec].each do |name|
         define_method(name) do |spec|

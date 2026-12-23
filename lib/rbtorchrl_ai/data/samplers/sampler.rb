@@ -79,6 +79,16 @@ module RbTorchRLAI
 
       def ran_out? = @ran_out
 
+      # Pozycje, których nie wylosowano jeszcze w bieżącej epoce.
+      def state_dict
+        @pending ? { pending: T.tensor(@pending, dtype: :int64) } : {}
+      end
+
+      def load_state_dict(state)
+        @pending = state[:pending] && Ops.flat_values(state[:pending])
+        self
+      end
+
       private
 
       def permutation(size)

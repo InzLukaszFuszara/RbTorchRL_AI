@@ -15,7 +15,7 @@ opublikowany na rubygems.org, więc zbuduj go z repozytorium:
 
 ```sh
 gem build rbtorchrl_ai.gemspec
-gem install rbtorchrl_ai-0.9.0.gem
+gem install rbtorchrl_ai-0.10.0.gem
 ```
 
 ## Pierwsze kroki
@@ -56,6 +56,7 @@ wątku CPU. Inne ziarno daje inny wynik, a DQN waha się najbardziej.
 | Przykład | Kroki środowiska | Czas | Wynik po uczeniu |
 | --- | --- | --- | --- |
 | `ruby -Ilib examples/ppo_cartpole.rb` | 100 000 | 42 s | średnio 500 z 500 kroków w epizodzie |
+| `ruby -Ilib examples/ppo_trainer_cartpole.rb` | 60 000 | 57 s | `PPOTrainer` z oceną, filmami i kopiami: średnio 500 z 500 kroków |
 | `ruby -Ilib examples/dqn_cartpole.rb` | 40 000 | 71 s | średnio 360 z 500 kroków w epizodzie |
 | `ruby -Ilib examples/c51_cartpole.rb` | 40 000 | 79 s | średnio 500 z 500 kroków w epizodzie |
 | `ruby -Ilib examples/sac_pendulum.rb` | 10 000 | 75 s | średnia suma nagród -218, losowa polityka -1134 |
@@ -77,10 +78,68 @@ Przykład `parallel_ppo_gymnasium.rb` zbiera dane w czterech procesach i wymaga 
 | --- | --- |
 | `TensorDict` | zagnieżdżone klucze, indeksowanie, zmiana kształtu, `stack`, `cat`, zapis na dysk |
 | `Data` | specyfikacje: `Unbounded`, `Bounded`, `Categorical`, `OneHot`, `MultiCategorical`, `MultiOneHot`, `Binary`, `Composite`; `ReplayBuffer` i `PrioritizedReplayBuffer`; próbkowanie losowe, bez zwracania, priorytetowe i fragmentami trajektorii; `LazyMemmapStorage`, `ReplayBufferEnsemble`, `Datasets` (Minari i D4RL); `MultiStep`, `BurnInTransform`, `ActionChunkTransform`, `MCTSForest`, `arrival_records` |
-| `Envs` | `PendulumEnv`, `CartPoleEnv`, `TicTacToeEnv`, `CatchEnv` (obserwacja jest obrazem), `SpreadEnv` (gra zespołowa), `ModelBasedEnv`, `SerialEnv`, `ParallelEnv`, `GymnasiumEnv`, `GymLikeEnv` (dla obiektów Ruby z interfejsem Gymnasium), `TransformedEnv` i 39 transformacji, `check_env_specs`, `step_mdp` |
+| `Envs` | `PendulumEnv`, `CartPoleEnv`, `TicTacToeEnv`, `CatchEnv` (obserwacja jest obrazem), `SpreadEnv` (gra zespołowa), `ModelBasedEnv`, `SerialEnv`, `ParallelEnv`, `GymnasiumEnv`, `GymLikeEnv` (dla obiektów Ruby z interfejsem Gymnasium), `TransformedEnv` i 40 transformacji, `check_env_specs`, `step_mdp` |
 | `Modules` | `MLP`, `ConvNet`, `DuelingMLP`, `NoisyLinear`, `LSTMModule`, `GRUModule`, `BatchRenorm1d`, `Actor`, `ValueOperator`, `ProbabilisticActor`, `QValueActor`, `DistributionalQValueActor`, `DecisionTransformer`, `DTActor`, `OnlineDTActor`, `DiffusionActor`, `FlowMatchingPolicy`, `OneStepPolicy`, `ACTModel`, `MultiAgentMLP`, `MultiAgentConvNet`, `VDNMixer`, `QMixer`, `PopArtValueNorm`, `RunningValueNorm`, `PercentileValueNorm`, `RSSMPrior`, `RSSMPosterior`, `RSSMRollout`, `DreamerActor`, `RSSMPriorV3`, `RSSMPosteriorV3`, `RSSMRolloutV3`, `RSSMStateEstimatorV3`, `DreamerV3MLP`, `DreamerV3Actor`, `DreamerV3BlockGRU`, `SymExpTwoHot`, `SymlogTwoHot`, `WorldModel`, `TdMpc2`, `TdMpc2QEnsemble`, `CEMPlanner`, `MPPIPlanner`, `TdMpc2Planner`, `MCTSPlanner`; rozkłady `IndependentNormal`, `TanhNormal`, `TruncatedNormal`, `Ordinal`, `Composite`, `Categorical`, `OneHotCategorical`, `Delta`; eksploracja epsilon-zachłanna, gaussowska i Ornsteina-Uhlenbecka |
 | `Objectives` | DQN, Double DQN i C51, DDPG, TD3, TD3+BC, SAC, dyskretny SAC, REDQ, CrossQ, TQC, CQL i IQL (także dla akcji dyskretnych), REINFORCE, A2C, PPO (podstawowe, z obcinaniem, z karą KL), BC, Decision Transformer (`DTLoss`, `OnlineDTLoss`), `DiffusionBCLoss`, `FQLLoss`, `ACTLoss`, `QMixerLoss` (QMIX i VDN), `MAPPOLoss`, `IPPOLoss`, Dreamer (`DreamerModelLoss`, `DreamerActorLoss`, `DreamerValueLoss`), Dreamer V3 (`DreamerV3ModelLoss`, `DreamerV3ActorLoss`, `DreamerV3ValueLoss`, `DreamerV3Loss`), `TdMpc2Loss`, `RNDLoss`, `GAILLoss`, `AMPLoss`; estymatory TD(0), TD(1), TD(lambda), GAE, GAE wielu agentów i V-trace; `SoftUpdate`, `HardUpdate` |
-| `Collectors`, `Trainers`, `Record` | `Collector`, `MultiSyncCollector`, `MultiAsyncCollector`, `split_trajectories`, `Trainer` ze zdarzeniami i zapisem stanu, `CSVLogger`, `ConsoleLogger` |
+| `Collectors`, `Trainers`, `Record` | `Collector`, `MultiSyncCollector`, `MultiAsyncCollector`, `split_trajectories`, `Trainer` ze zdarzeniami i zapisem stanu, `PPOTrainer`, `SACTrainer`, `DQNTrainer`, `Evaluator`, `Checkpointer`, `EarlyStopping`, `KLAdaptiveLR`, `KLStopping`; `CSVLogger`, `ConsoleLogger`, `TensorboardLogger`, `VideoRecorder` |
+
+## Gotowe trenery
+
+`PPOTrainer`, `SACTrainer` i `DQNTrainer` tworzą z podanych sieci funkcję straty, optymalizator, bufor i kolektor.
+Pozostałe opcje `from_env` to hiperparametry metody i opcje klasy `Trainer`.
+
+```ruby
+env, test_env = [0, 1].map do |seed|
+  RL::Envs::TransformedEnv.new(RL::Envs::CartPoleEnv.new(batch_size: [4], seed: seed),
+                               RL::Envs::StepCounter.new(max_steps: 200))
+end
+network = RL::Modules::MLP.new(in_features: 4, out_features: 2, num_cells: [32])
+trainer = RL::Trainers::DQNTrainer.from_env(env, network: network, total_frames: 2000, learning_starts: 500)
+trainer.attach(RL::Trainers::Evaluator.new(test_env, trainer.actor, interval: 1000, max_steps: 200))
+trainer.train
+p trainer.collector.frames                    # 2048
+p trainer.metrics.key?(:evaluation_reward)    # true
+```
+
+Metoda `attach` dołącza składniki uczenia:
+
+| Składnik | Działanie |
+| --- | --- |
+| `Evaluator` | co `interval` kroków sprawdza politykę w osobnym środowisku i zapisuje średnią sumę nagród |
+| `Checkpointer` | co `interval` kroków zapisuje kopię całego uczenia i zostawia `keep` najnowszych |
+| `EarlyStopping` | kończy uczenie, gdy wybrana miara nie poprawia się przez `patience` kroków |
+| `KLAdaptiveLR` | dopasowuje krok uczenia PPO do rozbieżności polityk; włącza go też opcja `target_kl` w `PPOTrainer` |
+| `KLStopping` | przerywa kroki PPO na bieżącej partii po przekroczeniu rozbieżności; włącza go też opcja `max_kl` |
+
+### Wznawianie uczenia
+
+Kopia zawiera wagi, optymalizator, bufor, bieżące epizody, statystyki transformacji, składniki i stan generatorów liczb
+losowych. Zbuduj trener tak samo jak poprzednio, wczytaj kopię i uruchom `train`:
+
+```rb
+trainer.attach(RL::Trainers::Checkpointer.new('kopie', interval: 50_000))
+latest = RL::Trainers::Checkpointer.latest('kopie')
+trainer.load(latest) if latest
+trainer.train
+```
+
+Dla środowisk Ruby, `SerialEnv` i `ParallelEnv` z takich środowisk oraz `MultiSyncCollector` wznowione uczenie daje na CPU
+te same wagi, co uczenie bez przerwy. `GymnasiumEnv`, `GymLikeEnv` i `MultiAsyncCollector` zaczynają po wczytaniu nowe
+epizody. Wczytuj tylko zaufane pliki.
+
+### Miary i filmy
+
+`TensorboardLogger` zapisuje pliki zdarzeń TensorBoard bez Pythona, a `CSVLogger` pliki CSV. Oba zapisują też filmy jako
+animowane pliki PNG. `PixelRenderTransform` dodaje obraz środowiska (`CartPoleEnv`, `PendulumEnv` albo `GymnasiumEnv` z
+opcją `render_mode: 'rgb_array'`), a `VideoRecorder` go nagrywa:
+
+```rb
+logger = RL::Record::TensorboardLogger.new('ppo', log_dir: 'logs') # tensorboard --logdir logs
+recorder = RL::Record::VideoRecorder.new(logger, 'ocena')
+test_env = RL::Envs::TransformedEnv.new(RL::Envs::CartPoleEnv.new(seed: 1),
+                                        RL::Envs::PixelRenderTransform.new, recorder)
+trainer.attach(RL::Trainers::Evaluator.new(test_env, actor, interval: 10_000, recorder: recorder))
+```
 
 ## Własna sieć
 
@@ -291,7 +350,7 @@ Plik `test/fixtures/torchrl.json` zawiera wyniki oryginalnego TorchRL 0.15.0 z t
 wariantów funkcji straty (wartości, gradienty wszystkich wag i priorytety), estymatory wartości, rozkłady, LSTM i GRU w
 obu trybach, rekurencyjne PPO, `split_trajectories`, transformacje obrazów i akcji, `TicTacToeEnv`,
 `ActionChunkTransform`, `MultiStep`, `PendulumEnv`, sieci wielu agentów, normalizację wartości, planery CEM, MPPI i
-TD-MPC2, sieci RSSM Dreamer V3, zapis liczb dwoma punktami oraz oceny gałęzi MCTS. Dopuszczalna różnica wynosi 1e-4, dla
+TD-MPC2, sieci RSSM Dreamer V3, zapis liczb dwoma punktami, oceny gałęzi MCTS oraz `KLAdaptiveLR`. Dopuszczalna różnica wynosi 1e-4, dla
 gradientów Decision Transformera, dyfuzji i ACT większych od 1 jest względna, a dla `MultiStep` i wahadła 1e-5.
 
 Świadome różnice:
@@ -313,6 +372,10 @@ gradientów Decision Transformera, dyfuzji i ACT większych od 1 jest względna,
   poprzedniego epizodu.
 - Transformacje obrazów przyjmują rozmiar w kolejności wysokość, szerokość. `Resize(w, h)` i `Crop(w, h)` w TorchRL
   traktują pierwszą liczbę jako wysokość mimo nazwy `w`.
+- `from_env` mają wszystkie trzy trenery, a w TorchRL tylko `PPOTrainer`. Składniki dołącza `attach`, a nie `register_op`.
+- `Evaluator` liczy tylko pierwszy epizod każdego środowiska. `KLStopping` nie ma odpowiednika w TorchRL.
+- `EarlyStopping` domyślnie obserwuje miarę od początku (`wait_for: 0`), a TorchRL od 1 000 000 kroków.
+- Zapis trenera zawsze obejmuje bufor i kolektor; `save(katalog, buffer: false)` pomija bufor.
 - `TicTacToeEnv` ma jedną nagrodę z perspektywy gracza 0: 1 za wygraną i -1 za przegraną.
 - `Reward2GoTransform` wywołuje się na danych, np. jako `postproc` kolektora. W TorchRL działa przy zapisie do bufora.
 - `RandomTruncationTransform` losuje nową granicę także przy pełnym resecie, a nie tylko częściowym.

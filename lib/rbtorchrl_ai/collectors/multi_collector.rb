@@ -19,6 +19,22 @@ module RbTorchRLAI
         nil
       end
 
+      # Stan kolektora i globalnego generatora liczb losowych procesu.
+      def state_dict
+        @collector.state_dict.set(:generator, Ops.default_generator.get_state)
+      end
+
+      def load_state_dict(state)
+        Ops.default_generator.set_state(state.get(:generator))
+        @collector.load_state_dict(state)
+        nil
+      end
+
+      def skip(frames)
+        @collector.skip(frames)
+        nil
+      end
+
       def close = @collector.env.close
 
       private
@@ -37,6 +53,7 @@ module RbTorchRLAI
     # partią, a przy false dopiero po wywołaniu update_policy_weights. Polityka z obiektu Proc nie jest aktualizowana.
     class MultiCollector
       include Enumerable
+      include State
 
       attr_reader :policy, :frames_per_batch, :total_frames
       # Liczba kroków w odebranych partiach.
@@ -89,13 +106,13 @@ module RbTorchRLAI
       end
 
       def request(worker)
-        worker.send_call(:collect, (policy_state if @update_weights || @outdated&.delete(worker)))
+        worker.send_call(:collect, (worker_state if @update_weights || @outdated&.delete(worker)))
       end
 
-      def policy_state
+      def worker_state
         return unless policy.respond_to?(:state_dict)
 
-        { weights: policy.state_dict, exploration: policy.explorations.map { |item| item.schedule.value } }
+        { weights: policy.state_dict, exploration: explorations.map { |item| item.schedule.value } }
       end
 
       # Numery trajektorii różnych procesów nie mogą się powtarzać. Błąd w jednym procesie kończy wszystkie.
@@ -137,6 +154,25 @@ module RbTorchRLAI
         self
       end
 
+      # Stan wszystkich procesów.
+      def state_dict
+        check_open
+        @workers.each_with_index.with_object(policy_state) do |(worker, index), state|
+          state.set(:"worker#{index}", worker.call(:state_dict))
+        end
+      end
+
+      # Liczba procesów musi być taka sama jak przy zapisie.
+      def load_state_dict(state)
+        check_open
+        saved = state.keys.count { |key| key.start_with?('worker') }
+        raise ArgumentError, "Saved state has #{saved} workers, not #{@workers.size}" if saved != @workers.size
+
+        load_policy_state(state)
+        @workers.each_with_index { |worker, index| worker.call(:load_state_dict, state.get(:"worker#{index}")) }
+        self
+      end
+
       private
 
       def worker_frames(count)
@@ -162,6 +198,19 @@ module RbTorchRLAI
         @frames += frames_per_batch
         schedule(worker)
         batch
+      end
+
+      # Procesy pracują w tle, więc stan nie zawiera ich epizodów: po wczytaniu zaczynają się od nowa.
+      def state_dict = policy_state
+
+      def load_state_dict(state)
+        check_open
+        @waiting&.each(&:receive)
+        @waiting = []
+        load_policy_state(state)
+        @requested = frames
+        @workers.each { |worker| worker.call(:skip, frames / @workers.size) }
+        self
       end
 
       private

@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'json'
+
 module RbTorchRLAI
   # Pomocnicze operacje na tensorach wspólne dla całego gema.
   module Ops
@@ -15,6 +17,21 @@ module RbTorchRLAI
     # Ziarno z globalnego generatora LibTorch, dzięki czemu RbTorchAI.manual_seed ustala cały przebieg.
     def random_seed
       T.randint(2**31, [1]).item
+    end
+
+    # Globalny generator LibTorch, którego ziarno ustala RbTorchAI.manual_seed.
+    def default_generator
+      T.global_context.default_generator('cpu')
+    end
+
+    # Stan obiektu Random jako tensor bajtów.
+    def random_state(random)
+      T.tensor(JSON.generate(random.send(:marshal_dump)).bytes, dtype: :uint8)
+    end
+
+    # Obiekt Random o stanie zapisanym przez random_state.
+    def random_from_state(state)
+      Random.allocate.tap { |random| random.send(:marshal_load, JSON.parse(flat_values(state).pack('C*'))) }
     end
 
     # Typ tensora dla liczby, wartości logicznej lub (zagnieżdżonej) tablicy.

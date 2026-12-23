@@ -40,6 +40,15 @@ module RbTorchRLAI
                                              truncated: [truncated ? true : false])
       end
 
+      # Stan gry jest w obiekcie source, więc po wczytaniu zaczyna się nowy epizod z nowym ziarnem.
+      def resumable? = false
+
+      def load_state_dict(state)
+        super
+        @pending_seed = T.randint(2**31, [1], generator: generator).item
+        self
+      end
+
       def close
         source.close if source.respond_to?(:close)
       end

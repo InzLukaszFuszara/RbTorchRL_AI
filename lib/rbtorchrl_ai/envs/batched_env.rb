@@ -12,6 +12,7 @@ module RbTorchRLAI
 
       def describe
         { batch_size: env.batch_size, action_mask_key: env.action_mask_key,
+          resumable: env.resumable?,
           specs: [env.observation_spec, env.action_spec, env.reward_spec, env.done_spec] }
       end
 
@@ -20,6 +21,13 @@ module RbTorchRLAI
 
       def seed(value)
         env.seed = value
+        nil
+      end
+
+      def state_dict(_argument) = env.state_dict
+
+      def load_state_dict(state)
+        env.load_state_dict(state)
         nil
       end
 
@@ -53,12 +61,34 @@ module RbTorchRLAI
         TensorDict.stack(results)
       end
 
+      def resumable? = @resumable
+
+      def state_dict
+        state = super.set(:envs, TensorDict.new(numbered(run(:state_dict, (0...@count).to_h { |index| [index, nil] }))))
+        @current ? state.set(:current, TensorDict.new(numbered((0...@count).zip(@current).to_h))) : state
+      end
+
+      def load_state_dict(state)
+        super
+        run(:load_state_dict, (0...@count).to_h { |index| [index, state.get([:envs, :"env#{index}"])] })
+        @current = load_current(state.get(:current)) if state.key?(:current)
+        self
+      end
+
       private
+
+      def numbered(items) = items.transform_keys { |index| :"env#{index}" }
+
+      def load_current(state)
+        entries = Array.new(@count) { |index| state.get(:"env#{index}").rebatch(batch_size.drop(1)) }
+        @keys = entries.first.leaf_keys
+        entries
+      end
 
       # Przyjmuje opis jednego środowiska. Wszystkie muszą mieć takie same specyfikacje.
       def adopt(description, count, seed)
         @count = count
-        @action_mask_key = description[:action_mask_key]
+        @action_mask_key, @resumable = description.values_at(:action_mask_key, :resumable)
         @batch_size = ([count] + description[:batch_size]).freeze
         specs = description[:specs].map { |spec| spec.expand([count]) }
         self.observation_spec, self.action_spec, self.reward_spec, self.done_spec = specs

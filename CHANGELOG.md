@@ -1,5 +1,21 @@
 # Zmiany
 
+## 0.10.0
+
+Niewydana na rubygems.org.
+
+- `PPOTrainer`, `SACTrainer` i `DQNTrainer` z metodą `from_env`, która buduje całe uczenie z podanych sieci.
+- `Trainer#save` i `Trainer#load` obejmują bufor, kolektor, środowiska, eksplorację i generatory liczb losowych. Wznowione
+  uczenie daje te same wagi, co uczenie bez przerwy. Starsze kopie nadal się wczytują.
+- `Checkpointer`, `Evaluator`, `EarlyStopping`, `KLAdaptiveLR` i `KLStopping`, dołączane przez `Trainer#attach`.
+- `Trainer#record`, `metrics`, `request_stop`, `skip_updates` i zdarzenie `checkpoint`.
+- `TensorboardLogger` bez zależności od Pythona, `log_video` w dziennikach i `VideoRecorder`.
+- `PixelRenderTransform` i metoda `render` w `CartPoleEnv`, `PendulumEnv` i `GymnasiumEnv`.
+- `ReplayBufferEnsemble` ma `save`, `load` i `clear`, a pusty bufor można zapisać.
+- Poprawki: `Collector#reset` nadaje nowe numery trajektorii, stan `KLPENPPOLoss` zawiera `beta`, a `VecNorm` wczytuje
+  statystyki zagnieżdżonych wpisów.
+- Wybór urządzenia, sieci obrazowe Dreamer V3, `TdMpc2Trainer` i `DreamerV3Trainer` przeniesiono do 0.11.0.
+
 ## 0.9.0
 
 Niewydana na rubygems.org.

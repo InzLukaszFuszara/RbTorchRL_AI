@@ -37,6 +37,9 @@ module RbTorchRLAI
         [decode(result[:observation]), *result.values_at(:reward, :terminated, :truncated), {}]
       end
 
+      # Obraz bieżącego stanu.
+      def render = decode(request(name: :render)[:image])
+
       # Tensor, liczba albo Hash dla wartości zapisanej przez pack w Pythonie.
       def decode(value)
         return value[:dict].transform_values { |item| decode(item) } if value.key?(:dict)
@@ -81,11 +84,22 @@ module RbTorchRLAI
         @id = id
         @bridge = GymnasiumBridge.new(id, python: python, modules: modules, options: options)
         spaces = @bridge.spaces
+        @render_shape = spaces[:render_shape]
         super(@bridge, observation_spec: spec_for(spaces[:observation]), action_spec: spec_for(spaces[:action]),
                        seed: seed)
       rescue GymnasiumBridge::Error
         @bridge&.close
         raise
+      end
+
+      # Wymaga opcji render_mode: 'rgb_array'.
+      def render(_dict)
+        render_shape
+        @bridge.render
+      end
+
+      def render_shape
+        @render_shape || raise(ArgumentError, "Create #{self} with render_mode: 'rgb_array' to render it")
       end
 
       def inspect

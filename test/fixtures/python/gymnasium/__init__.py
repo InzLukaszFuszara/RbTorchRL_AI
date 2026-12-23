@@ -31,8 +31,8 @@ class Dict:
 class Echo:
     """Zwraca w obserwacji ziarno, numer kroku i otrzymaną akcję."""
 
-    def __init__(self, action_space, limit=3):
-        self.action_space, self.limit = action_space, limit
+    def __init__(self, action_space, limit=3, render_mode=None):
+        self.action_space, self.limit, self.render_mode = action_space, limit, render_mode
         self.observation_space = Dict({
             "state": Dict({"position": Box([-numpy.inf, 0.0], [numpy.inf, 1.0]), "level": Discrete(5)}),
             "image": Box(numpy.zeros((2, 2, 3)), numpy.full((2, 2, 3), 255), numpy.uint8),
@@ -53,6 +53,9 @@ class Echo:
         self.count += 1
         total = float(numpy.sum(action))
         return self.observe(total), numpy.float64(total), self.count == self.limit, False, {}
+
+    def render(self):
+        return numpy.full((4, 6, 3), self.count, dtype=numpy.uint8)
 
     def close(self):
         pass

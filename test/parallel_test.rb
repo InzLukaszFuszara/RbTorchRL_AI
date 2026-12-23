@@ -166,6 +166,18 @@ class ParallelTest < TorchTest
     end
   end
 
+  def test_gymnasium_rendering
+    with_python do
+      env = keep(Envs::TransformedEnv.new(Envs::GymnasiumEnv.new('Discrete', render_mode: 'rgb_array'),
+                                          Envs::PixelRenderTransform.new))
+      data = env.rollout(3)
+      assert_equal [3, 4, 6, 3], data[:pixels].sizes
+      assert_equal [1, 2, 3], to_a(data[:next, :pixels].amax([1, 2, 3]))
+      plain = keep(Envs::GymnasiumEnv.new('Box'))
+      assert_match(/rgb_array/, assert_raises(ArgumentError) { plain.render(nil) }.message)
+    end
+  end
+
   def test_gymnasium_action_spaces_and_errors
     with_python do
       %w[Box Multi].each do |name|

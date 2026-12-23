@@ -43,6 +43,21 @@ module RbTorchRLAI
         transform.step(input, keep_preset(input, with_done(base_env.step_env(input))))
       end
 
+      def resumable? = base_env.resumable?
+
+      def state_dict
+        TensorDict.new({ base: base_env.state_dict, transform: transform.state_dict })
+      end
+
+      def load_state_dict(state)
+        base_env.load_state_dict(state.get(:base))
+        transform.load_state_dict(state.get(:transform) { TensorDict.new })
+        self
+      end
+
+      def render(dict) = base_env.render(dict)
+      def render_shape = base_env.render_shape
+
       def close
         base_env.close
       end
