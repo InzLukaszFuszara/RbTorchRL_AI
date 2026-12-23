@@ -131,8 +131,7 @@ Każda wersja jest gotowa, gdy:
 - [x] [Tabela](docs/zgodnosc.md) wszystkich publicznych klas TorchRL ze stanem w Ruby i uzasadnieniem pominięć
 - [x] Opis każdej publicznej metody, tutoriale i test, który pilnuje kompletności
 - [x] [Zasady zgodności wstecznej](docs/wersje.md)
-- [x] Testy na Linuksie: Ruby 3.1, 3.2 i 3.3
-- [ ] Testy na Linuksie: Ruby 3.4 i 4.0 (workflow CI, uruchamiany ręcznie)
+- [x] Testy na Linuksie: Ruby 3.1, 3.2, 3.3, 3.4 i 4.0
 - [ ] Testy na Windows
 - [x] Publikacja 1.0.0 na [rubygems.org](https://rubygems.org/gems/rbtorchrl_ai)
 
