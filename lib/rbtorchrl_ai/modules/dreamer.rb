@@ -101,10 +101,6 @@ module RbTorchRLAI
     # Każdy krok zaczyna od stanu i pamięci poprzedniego, a pierwszy od wpisów :state i :belief słownika.
     # Tak jak TorchRL nie uwzględnia granic epizodów, więc podawaj fragmenty jednej trajektorii.
     class RSSMRollout < TensorDictSequential
-      def initialize(rssm_prior, rssm_posterior)
-        super
-      end
-
       def call(dict)
         time = dict.dim - 1
         carried = nil
@@ -119,12 +115,8 @@ module RbTorchRLAI
       alias forward call
     end
 
-    # Model świata z dwóch części: przejścia między stanami i nagrody.
+    # Model świata z dwóch części: WorldModelWrapper.new(przejście między stanami, nagroda).
     class WorldModelWrapper < TensorDictSequential
-      def initialize(transition_model, reward_model)
-        super
-      end
-
       def transition_model = modules.first
       def reward_model = modules.last
     end
