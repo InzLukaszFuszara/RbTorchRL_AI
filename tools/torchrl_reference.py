@@ -33,6 +33,10 @@ from torchrl.modules import (MultiAgentConvNet, MultiAgentMLP, PopArtValueNorm, 
                              VDNMixer)
 from torchrl.modules import (CEMPlanner, DreamerActor, MPPIPlanner, ObsDecoder, ObsEncoder, RSSMPosterior, RSSMPrior,
                              RSSMRollout, WorldModelWrapper)
+from torchrl.modules import (DreamerV3MLP, RSSMPosteriorV3, RSSMPriorV3, RSSMRolloutV3, RSSMStateEstimatorV3,
+                             SymExpTwoHot)
+from torchrl.modules import SimplicialNormalization, TdMpc2Planner, TdMpc2QEnsemble, WorldModel
+from torchrl.modules.models.tdmpc2 import _TdMpc2PolicyPrior
 from torchrl.modules.mcts.scores import PUCTScore, UCB1TunedScore, UCBScore
 from torchrl.envs.model_based.dreamer import DreamerEnv
 from torchrl.envs.transforms.rnd import RunningMeanStd
@@ -827,6 +831,281 @@ def score_cases():
     return {"input": plain(data), **{name: plain(score(data.clone())["score"]) for name, score in scores.items()}}
 
 
+V3 = {"state": 12, "belief": 8, "bins": 7}
+
+
+def randomized(modules):
+    """Losuje wagi, bo no_noise zeruje rozkład, z którego pochodzą początkowe wagi Dreamer V3."""
+    for parameter in [item for module in modules for item in module.parameters()]:
+        parameter.data = torch.randn(parameter.shape) * 0.5
+    return modules
+
+
+def centered(network):
+    """Zmniejsza wagę skrajnych punktów ±4,85e8, przy których wynik zależy od błędów zaokrągleń."""
+    bias = list(network.parameters())[-1]
+    if len(bias) == V3["bins"]:
+        bias.data = bias.data - 20 * torch.linspace(-1, 1, V3["bins"]).abs()
+
+
+def v3_world_model(recurrent, reward_two_hot=True):
+    """Model Dreamer V3 dla obserwacji wektorowych: koder, rollout, dekoder, nagroda i trwanie epizodu."""
+    size = {"num_categoricals": 3, "num_classes": 4, "rnn_hidden_dim": V3["belief"], "hidden_dim": 6, "unimix": 0.01}
+    block = {"recurrent_model": "block_gru", "num_blocks": 2, "num_layers": 2} if recurrent == "block_gru" else {}
+    encoder = DreamerV3MLP(OBS, None, depth=1, num_cells=5)
+    prior = RSSMPriorV3(action_dim=ACT, **size, **block)
+    posterior = RSSMPosteriorV3(obs_embed_dim=5, use_rms_norm=bool(block), **size)
+    features = V3["state"] + V3["belief"]
+    decoder = DreamerV3MLP(features, OBS, depth=1, num_cells=6)
+    reward = DreamerV3MLP(features, V3["bins"] if reward_two_hot else 1, depth=1, num_cells=6)
+    ongoing = DreamerV3MLP(features, 1, depth=1, num_cells=6)
+    latent = [("next", "state"), ("next", "belief")]
+    rollout = RSSMRolloutV3(
+        TensorDictModule(prior, in_keys=["state", "belief", "action"], out_keys=[
+            ("next", "prior_logits"), ("next", "state"), ("next", "belief")]),
+        TensorDictModule(posterior, in_keys=[("next", "belief"), ("next", "encoded_latents")], out_keys=[
+            ("next", "posterior_logits"), ("next", "state")]))
+    model = TensorDictSequential(
+        TensorDictModule(encoder, in_keys=[("next", "observation")], out_keys=[("next", "encoded_latents")]), rollout,
+        TensorDictModule(decoder, in_keys=latent, out_keys=[("next", "reco")]),
+        TensorDictModule(reward, in_keys=latent, out_keys=[("next", "reward_logits" if reward_two_hot else "reward")]),
+        TensorDictModule(ongoing, in_keys=latent, out_keys=[("next", "continue_pred")]))
+    parts = randomized([encoder, prior, posterior, decoder, reward, ongoing])
+    centered(reward)
+    return model, parts
+
+
+def v3_data():
+    is_init = torch.zeros(BATCH, 4, 1, dtype=torch.bool)
+    is_init[0, 0] = is_init[1, 2] = True
+    done = is_init.roll(-1, 1)
+    return TensorDict({"state": torch.randn(BATCH, 4, V3["state"]), "belief": torch.randn(BATCH, 4, V3["belief"]),
+                       "action": torch.randn(BATCH, 4, ACT) * 2, "is_init": is_init,
+                       "next": {"observation": torch.randn(BATCH, 4, OBS) * 3, "reward": torch.randn(BATCH, 4, 1) * 5,
+                                "done": done, "terminated": done & (torch.arange(4) == 1).reshape(1, 4, 1)}},
+                      [BATCH, 4])
+
+
+def v3_heads(loc_scale=IndependentNormal):
+    """Polityka i krytyk Dreamer V3 razem z ich sieciami."""
+    features = V3["state"] + V3["belief"]
+    actor_net = DreamerV3MLP(features, 2 * ACT, depth=1, num_cells=6)
+    value_net = DreamerV3MLP(features, V3["bins"], depth=1, num_cells=6)
+    randomized([actor_net, value_net])
+    centered(value_net)
+    parameters = TensorDictSequential(
+        TensorDictModule(actor_net, in_keys=["state", "belief"], out_keys=["parameters"]),
+        TensorDictModule(NormalParamExtractor(), in_keys=["parameters"], out_keys=["loc", "scale"]))
+    actor = ProbabilisticActor(parameters, in_keys=["loc", "scale"], distribution_class=loc_scale)
+    value = TensorDictSequential(
+        TensorDictModule(value_net, in_keys=["state", "belief"], out_keys=["state_value_logits"]),
+        TensorDictModule(SymExpTwoHot(V3["bins"]), in_keys=["state_value_logits"], out_keys=["state_value"]))
+    return actor, value, actor_net, value_net
+
+
+def v3_env(prior, reward):
+    model = WorldModelWrapper(
+        TensorDictModule(prior, in_keys=["state", "belief", "action"], out_keys=["_", "state", "belief"]),
+        TensorDictSequential(TensorDictModule(reward, in_keys=["state", "belief"], out_keys=["reward_logits"]),
+                             TensorDictModule(SymExpTwoHot(V3["bins"]), in_keys=["reward_logits"],
+                                              out_keys=["reward"])))
+    env = DreamerEnv(model, prior_shape=(V3["state"],), belief_shape=(V3["belief"],))
+    env.observation_spec = Composite(state=Unbounded(shape=(V3["state"],)), belief=Unbounded(shape=(V3["belief"],)))
+    env.action_spec, env.reward_spec = Unbounded(shape=(ACT,)), Unbounded(shape=(1,))
+    return env
+
+
+def v3_continuation(network):
+    return TensorDictSequential(TensorDictModule(network, in_keys=["state", "belief"], out_keys=["logits"]),
+                                TensorDictModule(nn.Sigmoid(), in_keys=["logits"], out_keys=["continuation"]))
+
+
+def zero_grads(modules):
+    for module in modules:
+        module.zero_grad()
+
+
+def total(losses):
+    return sum(value.sum() for key, value in losses.items() if key.startswith("loss_"))
+
+
+def copy_value_grads(loss, value_net):
+    """Strata krytyka trzyma własne parametry, więc gradienty wracają do sieci w kolejności parametrów."""
+    for target, source in zip(value_net.parameters(), loss.value_model_params.parameters()):
+        target.grad = source.grad
+
+
+def v3_model_cases(data):
+    result = {}
+    for name, recurrent, options in (
+            ("model", "block_gru", {"kl_mode": "separate", "lambda_continue": 0.5, "continue_target_scale": 0.9,
+                                    "unimix": 0.01, "free_bits": 0.01, "lambda_representation": 0.2}),
+            ("model_gru", "gru", {"reward_two_hot": False, "global_average": True, "reco_loss": "l1",
+                                  "reco_symlog": False, "free_bits": 0.001, "lambda_kl": 0.5})):
+        model, parts = v3_world_model(recurrent, options.get("reward_two_hot", True))
+        loss = obj.DreamerV3ModelLoss(model, num_reward_bins=V3["bins"], **options)
+        loss.set_keys(pixels="observation", reco_pixels="reco")
+        losses, latents = loss(data.clone())
+        total(losses).backward()
+        result[name] = {"output": plain({key: value.squeeze(-1) for key, value in losses.items()}),
+                        "latents": plain(latents["next"].select("state", "belief")), **module_grads(*parts)}
+    return result
+
+
+def v3_behaviour_cases(data):
+    model, parts = v3_world_model("block_gru")
+    prior, reward, ongoing = parts[1], parts[4], parts[5]
+    result = {"behaviour_weights": module_grads(prior, reward, ongoing)["weights"]}
+    for name, dist, options in (("actor", TanhNormal, {"continuation_model": None}),
+                                ("reinforce", IndependentNormal, {"use_reinforce": True, "entropy_bonus": 0.1,
+                                                                  "continuation_model": v3_continuation(ongoing)})):
+        actor, value, actor_net, value_net = v3_heads(dist)
+        loss = obj.DreamerV3ActorLoss(actor, value, v3_env(prior, reward), imagination_horizon=3,
+                                      return_normalization_rate=0.5, return_normalization_min_scale=0.1, **options)
+        loss.make_value_estimator(gamma=0.9, lmbda=0.8)
+        # Tak jak w DreamerActorLoss, estymator dostaje słownik bez wymiarów wsadu.
+        loss.value_estimator.time_dim = -2
+        out, fake = loss(data.clone())
+        out["loss_actor"].backward()
+        result[name] = {"output": plain(out), "target": plain(fake["lambda_target"]),
+                        "discount": plain(fake["discount_weight"]), **module_grads(actor_net),
+                        "critic": module_grads(value_net)["weights"]}
+    zero_grads([value_net])
+    for name, options in (("value", {}), ("value_two_hot", {"value_loss": "two_hot",
+                                                            "slow_critic_regularization": 0.5})):
+        loss = obj.DreamerV3ValueLoss(value, num_value_bins=V3["bins"], **options)
+        if options:
+            for key, weight in loss.target_value_model_params.data.items(True, True):
+                weight.mul_(1.0 if "bins" in key else 0.5)
+        out, _ = loss(fake)
+        replay = data.select("state", "belief").set("bootstrap", torch.linspace(-3, 3, 8).reshape(BATCH, 4, 1))
+        replay.set("next", data["next"].select("reward", "done", "terminated"))
+        replay_loss = loss.replay_value_loss(replay, horizon=10, lmbda=0.7)["loss_replay_value"]
+        (out["loss_value"] + replay_loss).backward()
+        copy_value_grads(loss, value_net)
+        result[name] = {"output": plain({**out, "loss_replay_value": replay_loss}), **module_grads(value_net)}
+        zero_grads([value_net])
+    return result
+
+
+def v3_joint_case(data):
+    """Wszystkie straty naraz, ze wspólnym modelem świata."""
+    model, parts = v3_world_model("block_gru")
+    actor, value, actor_net, value_net = v3_heads()
+    model_loss = obj.DreamerV3ModelLoss(model, num_reward_bins=V3["bins"], kl_mode="separate", lambda_continue=1.0,
+                                        detach_output=False, unimix=0.01, free_bits=0.01)
+    model_loss.set_keys(pixels="observation", reco_pixels="reco")
+    actor_loss = obj.DreamerV3ActorLoss(actor, value, v3_env(parts[1], parts[4]), imagination_horizon=3,
+                                        use_reinforce=True, continuation_model=v3_continuation(parts[5]))
+    actor_loss.make_value_estimator(gamma=1.0, lmbda=0.8)
+    value_loss = obj.DreamerV3ValueLoss(value, value_loss="two_hot", num_value_bins=V3["bins"])
+    loss = obj.DreamerV3Loss(model_loss, actor_loss, value_loss, continuation_horizon=10.0, lmbda=0.7)
+    out = loss(data.clone())
+    total(out).backward()
+    copy_value_grads(value_loss, value_net)
+    return {"output": plain(out.exclude("replay_context")), **module_grads(*parts, actor_net, value_net)}
+
+
+def two_hot_cases():
+    values = torch.tensor([[-1e4], [-3.0], [0.0], [0.4], [5.0], [1e12]])
+    logits = torch.randn(6, 8)
+    result = {"values": plain(values), "logits": plain(logits)}
+    for bins in (7, 8):
+        codec = SymExpTwoHot(bins)
+        result[str(bins)] = {"bins": plain(codec.bins), "encoded": plain(codec.encode(values.squeeze(-1))),
+                             "decoded": plain(codec(logits[:, :bins])),
+                             "loss": plain(codec.loss(logits[:, :bins], values))}
+    return result
+
+
+def v3_estimator_case():
+    size = {"num_categoricals": 3, "num_classes": 4, "rnn_hidden_dim": V3["belief"], "hidden_dim": 6}
+    prior = RSSMPriorV3(action_dim=ACT, recurrent_model="block_gru", num_blocks=2, **size)
+    posterior = RSSMPosteriorV3(obs_embed_dim=5, **size)
+    randomized([prior, posterior])
+    data = TensorDict({"state": torch.randn(BATCH, V3["state"]), "belief": torch.randn(BATCH, V3["belief"]),
+                       "previous_action": torch.randn(BATCH, ACT), "encoded_latents": torch.randn(BATCH, 5),
+                       "is_init": torch.tensor([[True], [False]])}, [BATCH])
+    output = RSSMStateEstimatorV3(prior, posterior)(data.clone()).select("state", "belief")
+    return {"input": plain(data), "output": plain(output), "weights": module_grads(prior, posterior)["weights"]}
+
+
+def dreamer_v3_cases():
+    data = v3_data()
+    rand = torch.rand
+    torch.rand = lambda *shape, **_: torch.full(shape[0] if isinstance(shape[0], (tuple, list)) else shape, 0.5)
+    try:
+        return {"input": plain(data), "two_hot": two_hot_cases(), "estimator": v3_estimator_case(),
+                **v3_model_cases(data), **v3_behaviour_cases(data), "joint": v3_joint_case(data)}
+    finally:
+        torch.rand = rand
+
+
+def td_mpc2_network(inputs, outputs, simnorm=False):
+    """Sieć jak w konfiguracji tdmpc2 trenera TorchRL, ale z jedną warstwą ukrytą."""
+    layers = [nn.Linear(inputs, 6), nn.LayerNorm(6), nn.Mish(), nn.Linear(6, outputs)]
+    return nn.Sequential(*layers, *([nn.LayerNorm(outputs), SimplicialNormalization(4)] if simnorm else []))
+
+
+def td_mpc2_cases():
+    latent, bins = 8, 11
+    encoder, dynamics = td_mpc2_network(OBS, latent, True), td_mpc2_network(latent + ACT, latent, True)
+    reward, policy_net = td_mpc2_network(latent + ACT, bins), td_mpc2_network(latent, 2 * ACT)
+    q_nets = [td_mpc2_network(latent + ACT, bins) for _ in range(3)]
+    parts = [encoder, dynamics, reward, policy_net]
+    # no_noise zeruje także początkowe wagi warstw liniowych.
+    randomized([*parts, *q_nets])
+    joined = lambda net: TensorDictModule(lambda state, action: net(torch.cat([state, action], -1)),
+                                          in_keys=["latent", "action"], out_keys=["_"])
+    head, transition = joined(reward), joined(dynamics)
+    head.out_keys, transition.out_keys = [("next", "reward_logits")], [("next", "latent")]
+    world_model = WorldModel(TensorDictModule(encoder, in_keys=["observation"], out_keys=["latent"]), transition, head)
+    policy = TensorDictModule(_TdMpc2PolicyPrior(policy_net, log_std_min=-5.0, log_std_max=1.0), in_keys=["latent"],
+                              out_keys=["action", "mean", "log_std", "entropy", "scaled_entropy"])
+    ensemble = TdMpc2QEnsemble(q_nets, num_bins=bins, vmin=-5.0, vmax=5.0)
+    ensemble.target_q_params.data.apply_(lambda weight: weight.mul_(0.5))
+    data = TensorDict({"observation": torch.randn(N, 3, OBS), "action": torch.rand(N, 3, ACT) * 2 - 1,
+                       "next": {"observation": torch.randn(N, 3, OBS), "reward": torch.randn(N, 3, 1) * 4,
+                                "terminated": torch.zeros(N, 3, 1, dtype=torch.bool)}}, [N, 3])
+    data["next", "terminated"][0, 2] = True
+    randperm, torch.randperm = torch.randperm, lambda count, **_: torch.arange(count)
+    loss = obj.TdMpc2Loss(world_model, policy, ensemble, horizon=3, discount=0.9, rho=0.7, entropy_coef=0.1,
+                          scale_tau=0.5)
+    losses = loss(data.clone())
+    total(losses).backward()
+    q_grads = [{key: weight.grad[index] for key, weight in ensemble.q_params.items(True, True)} for index in range(3)]
+    model = module_grads(encoder, dynamics, reward)
+    result = {"input": plain(data), "weights": module_grads(*parts, *q_nets)["weights"],
+              "output": plain(losses), "grads": model["grads"], "q_grads": [
+                  plain({".".join(key) if isinstance(key, tuple) else key: value for key, value in item.items()})
+                  for item in q_grads]}
+    policy_net.zero_grad()
+    actor_loss, extra = loss.actor_loss_from_latents(loss.model_loss(data.clone())[1]["actor_latents"])
+    actor_loss.backward()
+    result["actor"] = {"output": plain({"loss_actor": actor_loss, "pi_entropy": extra["pi_entropy"].mean(),
+                                        "pi_scale": extra["pi_scale"]}), "grads": module_grads(policy_net)["grads"]}
+    result["planner"] = td_mpc2_plan(world_model, policy, ensemble, data[:1, 0].select("observation"))
+    torch.randperm = randperm
+    return result
+
+
+def td_mpc2_plan(world_model, policy, ensemble, start):
+    planner = TdMpc2Planner(world_model, policy, ensemble, action_dim=ACT, horizon=3, discount=0.9, num_samples=12,
+                            num_elites=5, num_pi_trajs=4, iterations=3)
+    start = start.set("is_init", torch.zeros(1, 1, dtype=torch.bool)).set("_tdmpc2_prev_mean",
+                                                                          torch.randn(1, 3, ACT) / 2)
+    noise = [torch.randn(3, 8, ACT) for _ in range(3)]
+    queue = list(noise)
+    randn, torch.randn = torch.randn, lambda *shape, **_: queue.pop(0)
+    exponential, torch.Tensor.exponential_ = torch.Tensor.exponential_, lambda self: self.fill_(1.0)
+    with set_exploration_type(ExplorationType.DETERMINISTIC):
+        output = planner(start.clone())
+    torch.randn, torch.Tensor.exponential_ = randn, exponential
+    return {"input": {"observation": plain(start["observation"]), "planner_mean": plain(start["_tdmpc2_prev_mean"])},
+            "noise": [plain(item) for item in noise], "action": plain(output["action"]),
+            "mean": plain(output["next", "_tdmpc2_prev_mean"])}
+
+
 def main():
     torch.manual_seed(0)
     functional = functional_cases()
@@ -845,6 +1124,7 @@ def main():
     result["multi_agent"] = multi_agent_cases()
     result["world_models"] = {"planners": planner_cases(), "dreamer": dreamer_cases(), "novelty": novelty_cases(),
                               "imitation": imitation_cases(), "scores": score_cases()}
+    result["dreamer_v3"], result["td_mpc2"] = dreamer_v3_cases(), td_mpc2_cases()
     with open(sys.argv[1], "w", encoding="utf-8") as file:
         json.dump(result, file)
 

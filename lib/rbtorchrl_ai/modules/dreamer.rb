@@ -106,13 +106,18 @@ module RbTorchRLAI
         carried = nil
         steps = dict.unbind(time).map do |step|
           step.update(carried) if carried
-          result = super(step)
+          result = super(prepare(step))
           carried = result.get(:next).select(:state, :belief)
           result
         end
         TensorDict.stack(steps, time)
       end
       alias forward call
+
+      private
+
+      # Zmienia słownik kroku przed wywołaniem modułów.
+      def prepare(step) = step
     end
 
     # Model świata z dwóch części: WorldModelWrapper.new(przejście między stanami, nagroda).

@@ -1,9 +1,12 @@
 # frozen_string_literal: true
 
 require_relative 'test_helper'
+require_relative 'reference_network'
 
 # Modele świata, planowanie, przeszukiwanie drzewa oraz nagrody za nowość i naśladowanie.
 class WorldModelsTest < TorchTest
+  include ReferenceNetwork
+
   D = RbTorchRLAI::Data
   DATA = Reference::DATA['world_models']
   LATENT = [%i[next state], %i[next belief]].freeze
@@ -345,33 +348,8 @@ class WorldModelsTest < TorchTest
     check_loss(loss, imitation_data, DATA['imitation'][name], [net])
   end
 
-  # Python i Ruby tworzą warstwy w tej samej kolejności, ale nadają im inne nazwy.
-  def load_parts(parts, state)
-    T::NoGradGuard.new { each_pair(parts, state) { |parameter, value| parameter.copy_(value) } }
-  end
-
   def load_weights(net, state)
     net.tap { T::NoGradGuard.new { net.parameters.zip(state.values) { |old, new| old.copy_(Reference.tensor(new)) } } }
-  end
-
-  def each_pair(parts, state)
-    parts.each_with_index do |part, index|
-      values = state.select { |key, _| key.start_with?("#{index}.") }
-      part.parameters.zip(values.to_a) { |parameter, (key, value)| yield parameter, Reference.tensor(value), key }
-    end
-  end
-
-  def check_loss(loss, dict, reference, parts)
-    losses = T.stub(:randn_like, ->(tensor, **) { T.zeros_like(tensor) }) do
-      T.stub(:randn, ->(size, **) { T.zeros(size) }) { loss.call(dict) }
-    end
-    reference['output'].each do |key, entry|
-      assert_close Reference.tensor(entry), losses[key.to_sym], key, tolerance: 1e-4
-    end
-    loss.total(losses).backward
-    each_pair(parts, reference['grads']) do |parameter, value, key|
-      assert_close value, parameter.grad, "gradient of #{key}", tolerance: 1e-4 * [1, value.abs.max.item].max
-    end
   end
 
   def play(env, moves)
