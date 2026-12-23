@@ -16,6 +16,13 @@ module RbTorchRLAI
         T.randint(n, Array(batch) + shape).to(dtype)
       end
 
+      # Losuje możliwości wskazane maską bool [*wsad, n].
+      def masked_rand(mask)
+        raise ArgumentError, 'Every element needs at least one allowed value' unless mask.any(-1).all.item
+
+        T.multinomial(mask.reshape([-1, n]).to(:float32), 1).reshape(mask.sizes[0...-1]).to(dtype)
+      end
+
       # Postać one-hot numerów, z dodanym wymiarem n.
       def to_one_hot(tensor)
         T.one_hot(tensor.to(:int64), n).to(:bool)
@@ -55,6 +62,9 @@ module RbTorchRLAI
       def rand(batch = [])
         from_index(T.randint(n, Array(batch) + shape[0...-1]))
       end
+
+      # Losuje możliwości wskazane maską bool [*wsad, n].
+      def masked_rand(mask) = from_index(to_categorical_spec.masked_rand(mask))
 
       # Zamienia numer możliwości albo gotowy wektor na tensor one-hot.
       def encode(value)
@@ -106,6 +116,11 @@ module RbTorchRLAI
         T.stack(nvec.map { |n| T.randint(n, Array(batch) + shape[0...-1]) }, -1).to(dtype)
       end
 
+      # Maska [*wsad, nvec.sum] to złączone maski kolejnych wyborów.
+      def masked_rand(mask)
+        T.stack(nvec.zip(mask.split(nvec, -1)).map { |n, part| Categorical.new(n).masked_rand(part) }, -1).to(dtype)
+      end
+
       private
 
       def limits
@@ -138,6 +153,11 @@ module RbTorchRLAI
 
       def rand(batch = [])
         T.cat(parts.map { |part| part.rand(Array(batch) + shape[0...-1]) }, -1)
+      end
+
+      # Maska [*wsad, nvec.sum] to złączone maski kolejnych wyborów.
+      def masked_rand(mask)
+        T.cat(parts.zip(mask.split(nvec, -1)).map { |part, allowed| part.masked_rand(allowed) }, -1)
       end
 
       private

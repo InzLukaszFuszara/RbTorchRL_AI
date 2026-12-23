@@ -27,6 +27,8 @@ module RbTorchRLAI
         envs.each_with_index { |env, index| env.seed = value + index }
       end
 
+      def action_mask_key = envs.first.action_mask_key
+
       def reset_env(dict)
         mask = dict&.get(RESET_KEY, nil)
         @current = envs.each_with_index.map do |env, index|

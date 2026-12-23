@@ -48,11 +48,15 @@ module RbTorchRLAI
 
     # Z prawdopodobieństwem eps zastępuje akcję losową.
     class EGreedyModule < ExplorationModule
-      # spec opisuje akcję jednego środowiska albo całego wsadu.
-      def initialize(spec:, eps_init: 1.0, eps_end: 0.1, annealing_num_steps: 1000, action_key: :action)
+      # spec opisuje akcję jednego środowiska albo całego wsadu. action_mask_key: wpis bool z dozwolonymi akcjami.
+      def initialize(spec:, eps_init: 1.0, eps_end: 0.1, annealing_num_steps: 1000, action_key: :action,
+                     action_mask_key: nil)
         super(spec, action_key)
+        @action_mask_key = action_mask_key
         @schedule = LinearSchedule.new(eps_init, eps_end, annealing_num_steps)
       end
+
+      def in_keys = [action_key, *([@action_mask_key] if @action_mask_key)]
 
       def eps
         @schedule.value
@@ -62,7 +66,11 @@ module RbTorchRLAI
 
       def explore(dict)
         action = dict.get(action_key)
-        random = spec.rand(action.sizes[0...(action.dim - spec.shape.size)])
+        random = if @action_mask_key
+                   spec.masked_rand(dict.get(@action_mask_key))
+                 else
+                   spec.rand(action.sizes[0...(action.dim - spec.shape.size)])
+                 end
         replaced = T.rand(dict.batch_size) < eps
         dict.set(action_key, Ops.where_right(replaced, random, action))
       end

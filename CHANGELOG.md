@@ -1,5 +1,17 @@
 # Zmiany
 
+## 0.4.0
+
+Niewydana na rubygems.org.
+
+- Transformacje obrazów: `ToTensorImage`, `Resize`, `Crop`, `CenterCrop`, `GrayScale`, `PermuteTransform`.
+- Transformacje akcji: `ActionMask`, `ActionDiscretizer`, `ActionScaling`.
+- Pozostałe transformacje: `TargetReturn`, `Reward2GoTransform`, `BinarizeReward`, `SelectTransform`, `ClipTransform`,
+  `TrajCounter`, `RandomTruncationTransform`, `NoopResetEnv`, `EndOfLifeTransform`, `FiniteTensorDictCheck`.
+- Środowiska `TicTacToeEnv` i `CatchEnv` z obrazem jako obserwacją.
+- Losowe akcje uwzględniają maskę dozwolonych akcji: `EnvBase#rand_action`, `masked_rand` w specyfikacjach
+  dyskretnych i opcja `action_mask_key` w `EGreedyModule`.
+
 ## 0.3.0
 
 Niewydana na rubygems.org.

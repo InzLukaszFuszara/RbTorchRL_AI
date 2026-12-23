@@ -23,6 +23,12 @@ module RbTorchRLAI
       base.update(dict.get(:next).exclude(*hidden))
     end
 
+    # Tablica flag elementów wsadu, które resetuje słownik wejściowy resetu. Bez maski resetowane są wszystkie.
+    def reset_flags(dict, batch_size)
+      mask = dict&.get(RESET_KEY, nil)
+      mask ? Ops.flat_values(mask) : Array.new(batch_size.inject(1, :*), true)
+    end
+
     # Sprawdza zgodność środowiska z jego specyfikacjami. Zwraca true albo zgłasza ArgumentError.
     # Nazwa pochodzi z TorchRL.
     # rubocop:disable-next Naming/PredicateMethod
