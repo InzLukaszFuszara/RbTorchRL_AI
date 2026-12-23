@@ -16,7 +16,7 @@ Każda wersja jest gotowa, gdy:
 | [0.2.0](#020--pozostałe-metody-off-policy) | Pozostałe metody off-policy | gotowa |
 | [0.3.0](#030--sieci-rekurencyjne-i-trajektorie) | Sieci rekurencyjne i trajektorie | gotowa |
 | [0.4.0](#040--obrazy-i-kolejne-transformacje) | Obrazy i kolejne transformacje | gotowa |
-| [0.5.0](#050--równoległe-zbieranie-danych) | Równoległe zbieranie danych | planowana |
+| [0.5.0](#050--równoległe-zbieranie-danych) | Równoległe zbieranie danych | gotowa |
 | [0.6.0](#060--uczenie-offline-i-duże-bufory) | Uczenie offline i duże bufory | planowana |
 | [0.7.0](#070--wiele-agentów) | Wiele agentów | planowana |
 | [0.8.0](#080--modele-świata-i-planowanie) | Modele świata i planowanie | planowana |
@@ -64,11 +64,11 @@ Każda wersja jest gotowa, gdy:
 
 ## 0.5.0 – równoległe zbieranie danych
 
-- [ ] `ParallelEnv`: środowiska w osobnych procesach
-- [ ] `MultiSyncCollector` i `MultiAsyncCollector`
-- [ ] Przekazywanie wag polityki do procesów zbierających
-- [ ] Most do Gymnasium przez osobny proces Pythona, bez zależności w gemie
-- [ ] Pomiar liczby kroków na sekundę względem `SerialEnv`
+- [x] `ParallelEnv`: środowiska w osobnych procesach
+- [x] `MultiSyncCollector` i `MultiAsyncCollector`
+- [x] Przekazywanie wag polityki do procesów zbierających
+- [x] Most do Gymnasium przez osobny proces Pythona, bez zależności w gemie
+- [x] Pomiar liczby kroków na sekundę względem `SerialEnv`
 
 ## 0.6.0 – uczenie offline i duże bufory
 

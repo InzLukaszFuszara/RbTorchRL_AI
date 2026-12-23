@@ -15,7 +15,7 @@ opublikowany na rubygems.org, więc zbuduj go z repozytorium:
 
 ```sh
 gem build rbtorchrl_ai.gemspec
-gem install rbtorchrl_ai-0.4.0.gem
+gem install rbtorchrl_ai-0.5.0.gem
 ```
 
 ## Pierwsze kroki
@@ -63,16 +63,19 @@ wątku CPU. Inne ziarno daje inny wynik, a DQN waha się najbardziej.
 | `ruby -Ilib examples/recurrent_ppo_cartpole.rb` | 100 000 | 54 s | bez prędkości w obserwacji: średnio 500 z 500 kroków, a sieć bez pamięci 42 |
 | `ruby -Ilib examples/dqn_pixels_catch.rb` | 20 000 | 29 s | z obrazu: 100% złapanych piłek, losowa polityka 24% |
 
+Przykład `parallel_ppo_gymnasium.rb` zbiera dane w czterech procesach i wymaga Pythona z Gymnasium i MuJoCo. Dla
+`Hopper-v5` po 200 000 kroków średnia suma nagród wzrosła z 9 do 1597 w 252 s.
+
 ## Zakres
 
 | Moduł | Zawartość |
 | --- | --- |
 | `TensorDict` | zagnieżdżone klucze, indeksowanie, zmiana kształtu, `stack`, `cat`, zapis na dysk |
 | `Data` | specyfikacje: `Unbounded`, `Bounded`, `Categorical`, `OneHot`, `MultiCategorical`, `MultiOneHot`, `Binary`, `Composite`; `ReplayBuffer` i `PrioritizedReplayBuffer`; próbkowanie losowe, bez zwracania, priorytetowe i fragmentami trajektorii; `MultiStep`, `BurnInTransform` |
-| `Envs` | `PendulumEnv`, `CartPoleEnv`, `TicTacToeEnv`, `CatchEnv` (obserwacja jest obrazem), `SerialEnv`, `GymLikeEnv` (dla obiektów z interfejsem Gymnasium), `TransformedEnv` i 38 transformacji, `check_env_specs`, `step_mdp` |
+| `Envs` | `PendulumEnv`, `CartPoleEnv`, `TicTacToeEnv`, `CatchEnv` (obserwacja jest obrazem), `SerialEnv`, `ParallelEnv`, `GymnasiumEnv`, `GymLikeEnv` (dla obiektów Ruby z interfejsem Gymnasium), `TransformedEnv` i 38 transformacji, `check_env_specs`, `step_mdp` |
 | `Modules` | `MLP`, `ConvNet`, `DuelingMLP`, `NoisyLinear`, `LSTMModule`, `GRUModule`, `BatchRenorm1d`, `Actor`, `ValueOperator`, `ProbabilisticActor`, `QValueActor`, `DistributionalQValueActor`; rozkłady `IndependentNormal`, `TanhNormal`, `TruncatedNormal`, `Ordinal`, `Composite`, `Categorical`, `OneHotCategorical`, `Delta`; eksploracja epsilon-zachłanna, gaussowska i Ornsteina-Uhlenbecka |
 | `Objectives` | DQN, Double DQN i C51, DDPG, TD3, TD3+BC, SAC, dyskretny SAC, REDQ, CrossQ, TQC, CQL i IQL (także dla akcji dyskretnych), REINFORCE, A2C, PPO (podstawowe, z obcinaniem, z karą KL), BC; estymatory TD(0), TD(1), TD(lambda), GAE i V-trace; `SoftUpdate`, `HardUpdate` |
-| `Collectors`, `Trainers`, `Record` | `Collector`, `split_trajectories`, `Trainer` ze zdarzeniami i zapisem stanu, `CSVLogger`, `ConsoleLogger` |
+| `Collectors`, `Trainers`, `Record` | `Collector`, `MultiSyncCollector`, `MultiAsyncCollector`, `split_trajectories`, `Trainer` ze zdarzeniami i zapisem stanu, `CSVLogger`, `ConsoleLogger` |
 
 ## Własna sieć
 
@@ -113,6 +116,56 @@ Poza funkcją straty tryb sekwencji włącza `Modules.with_recurrent_mode(true) 
 w buforze całe sekwencje (`Trainer` z `flatten: false`), a off-policy losują fragmenty (`SliceSampler`,
 `PrioritizedSliceSampler`). `Data::BurnInTransform` odświeża stan początkowy fragmentu bieżącymi wagami.
 
+## Zbieranie danych w kilku procesach
+
+`MultiSyncCollector` i `MultiAsyncCollector` uruchamiają w każdym procesie środowisko i kopię polityki. Przed każdą
+partią proces otrzymuje bieżące wagi i postęp eksploracji. Blok tworzy środowisko już w procesie potomnym.
+
+```ruby
+network = RL::Modules::MLP.new(in_features: 4, out_features: 2, num_cells: [64])
+policy = RL::Modules::QValueActor.new(network, spec: RL::Data::Categorical.new(2))
+collector = RL::Collectors::MultiSyncCollector.new(2, policy, frames_per_batch: 100, total_frames: 200) do |index|
+  RL::Envs::CartPoleEnv.new(seed: index)
+end
+collector.each { |batch| p batch.batch_size } # [2, 50]
+collector.close
+```
+
+`MultiSyncCollector` łączy dane wszystkich procesów w jedną partię i pasuje do metod on-policy.
+`MultiAsyncCollector` oddaje partię z procesu, który skończył pierwszy, więc pasuje do metod off-policy.
+`ParallelEnv` rozdziela na procesy same środowiska, a polityka działa w procesie głównym na całym wsadzie.
+
+Tabela podaje liczbę kroków na sekundę dla czterech środowisk i czterech rdzeni CPU, razem z obliczeniem akcji przez
+sieć MLP 64x64 (`tools/bench_parallel.rb`):
+
+| Środowisko | `SerialEnv` | `ParallelEnv` | `MultiSyncCollector` | `MultiAsyncCollector` |
+| --- | --- | --- | --- | --- |
+| `CartPoleEnv` (Ruby) | 1200 | 700 | 2900 | 2900 |
+| `CartPole-v1` | 900 | 800 | 2400 | 3300 |
+| `Hopper-v5` | 800 | 700 | 2100 | 2500 |
+| `HumanoidStandup-v5` | 600 | 1000 | 1600 | 2100 |
+
+To wyniki jednego przebiegu, a kolejne różniły się nawet o 40%.
+
+`ParallelEnv` przesyła dane po każdym kroku, więc opłaca się dopiero dla wolnych środowisk. Środowiska wbudowane
+w gem najszybciej liczy jeden proces z `batch_size`. Procesy potomne wymagają funkcji `fork`, której nie ma
+w Windows. Działa tam `SerialEnv` ze zwykłym kolektorem.
+
+## Środowiska Gymnasium
+
+`GymnasiumEnv` uruchamia środowisko w osobnym procesie Pythona. Gem nie ma zależności od Pythona, a interpreter
+z pakietem `gymnasium` wskazuje opcja `python:` albo zmienna `RBTORCHRL_PYTHON`:
+
+```rb
+env = RL::Envs::TransformedEnv.new(RL::Envs::GymnasiumEnv.new('Hopper-v5', python: 'venv/bin/python', seed: 0),
+                                   RL::Envs::DoubleToFloat.new) # MuJoCo podaje float64
+env.rollout(100)
+env.close
+```
+
+Obsługiwane są przestrzenie `Discrete`, `Box`, `MultiDiscrete`, `MultiBinary` oraz, w obserwacjach, `Dict`. Most
+sprawdzono z Gymnasium 1.4.0: `CartPole-v1` daje tę samą trajektorię co `CartPoleEnv` z różnicą poniżej 1e-6.
+
 ## Zgodność z TorchRL
 
 Plik `test/fixtures/torchrl.json` zawiera wyniki oryginalnego TorchRL 0.15.0 z torch 2.15.0. Testy porównują z nim
@@ -144,6 +197,8 @@ LSTM i GRU w obu trybach, rekurencyjne PPO, `split_trajectories`, transformacje 
 - `RandomTruncationTransform` losuje nową granicę także przy pełnym resecie, a nie tylko częściowym.
 - Domyślnym sposobem wyboru akcji jest losowanie. Ocenę polityki obejmij blokiem
   `Modules.with_exploration_type(:deterministic) { ... }`.
+- `MultiSyncCollector` i `MultiAsyncCollector` domyślnie przekazują bieżące wagi przed każdą partią. W TorchRL
+  odpowiada za to opcja `update_at_each_batch`, domyślnie wyłączona.
 - `CartPoleEnv` nie ma odpowiednika w TorchRL, który korzysta z Gymnasium. Równania i progi są takie jak w `CartPole-v1`.
 
 ## Rozwój

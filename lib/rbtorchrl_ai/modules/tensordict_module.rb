@@ -16,6 +16,9 @@ module RbTorchRLAI
         networks.uniq(&:object_id).flat_map(&:parameters)
       end
 
+      # Moduły eksploracji wewnątrz obiektu.
+      def explorations = []
+
       def train(enabled: true)
         networks.each { |network| network.train(enabled) }
         self
@@ -116,6 +119,10 @@ module RbTorchRLAI
 
       def networks
         modules.flat_map { |item| item.respond_to?(:networks) ? item.networks : [] }
+      end
+
+      def explorations
+        modules.flat_map { |item| item.respond_to?(:explorations) ? item.explorations : [] }
       end
 
       # Klucze potrzebne na wejściu: bez wyników wcześniejszych modułów.

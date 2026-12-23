@@ -4,7 +4,8 @@ module RbTorchRLAI
   module Modules
     # Wartość malejąca liniowo od initial do final w ciągu steps kroków.
     class LinearSchedule
-      attr_reader :value, :initial, :final
+      attr_reader :initial, :final
+      attr_accessor :value
 
       def initialize(initial, final, steps)
         raise ArgumentError, "The final value #{final} exceeds the initial value #{initial}" if final > initial
@@ -22,7 +23,7 @@ module RbTorchRLAI
     # Wspólna część modułów, które zmieniają akcję tylko przy eksploracji :random.
     # Umieść je za polityką w TensorDictSequential i wywołuj step po każdej partii danych.
     class ExplorationModule
-      attr_reader :spec, :action_key
+      attr_reader :spec, :action_key, :schedule
 
       def initialize(spec, action_key)
         @spec = spec
@@ -31,6 +32,9 @@ module RbTorchRLAI
 
       def in_keys = [action_key]
       def out_keys = [action_key]
+
+      # Moduły eksploracji, których postęp przekazują kolektory wieloprocesowe.
+      def explorations = [self]
 
       # Eksploracja nie ma wag: kopia modułu współdzieli jej stan.
       def deep_copy = self

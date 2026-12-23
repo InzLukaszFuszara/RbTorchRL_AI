@@ -19,7 +19,7 @@ Gem::Specification.new do |spec|
     'rubygems_mfa_required' => 'true'
   }
 
-  spec.files = Dir['lib/**/*.rb', 'examples/*.rb', 'LICENSES/*', '*.md', base: __dir__]
+  spec.files = Dir['lib/**/*.{rb,py}', 'examples/*.rb', 'LICENSES/*', '*.md', base: __dir__]
   spec.require_paths = ['lib']
 
   spec.add_dependency 'csv', '~> 3.2'
