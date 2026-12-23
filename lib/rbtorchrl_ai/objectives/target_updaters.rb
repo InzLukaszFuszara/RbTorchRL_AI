@@ -12,6 +12,10 @@ module RbTorchRLAI
         end
       end
 
+      # Postęp potrzebny do wznowienia uczenia.
+      def state_dict = TensorDict.new
+      def load_state_dict(_state) = self
+
       # Kopiuje wagi sieci uczonych do docelowych.
       def init
         T::NoGradGuard.new { @pairs.each { |source, target| target.copy_(source) } }
@@ -57,6 +61,13 @@ module RbTorchRLAI
 
         @interval = interval
         @count = 0
+      end
+
+      def state_dict = TensorDict.new({ count: T.tensor(@count) })
+
+      def load_state_dict(state)
+        @count = state.get(:count).item
+        self
       end
 
       def step

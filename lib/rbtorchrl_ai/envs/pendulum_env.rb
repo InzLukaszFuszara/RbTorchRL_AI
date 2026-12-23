@@ -36,6 +36,17 @@ module RbTorchRLAI
         with_observation(normalize(th + (speed * params[:dt])), speed).set(:reward, -cost.unsqueeze(-1))
       end
 
+      def render_shape = [96, 96, 3]
+
+      # Kąt 0 to wahadło skierowane w górę.
+      def render(dict)
+        angle = dict.get(:th)
+        tip = T.stack([48 - (angle.sin * 36), 48 - (angle.cos * 36)], -1)
+        Drawing.render(render_shape, batch_size,
+                       [Drawing::Segment.new(from: [48, 48], to: tip, width: 9, color: [204, 77, 77]),
+                        Drawing::Segment.new(from: [48, 48], to: [48, 48], width: 4, color: [0, 0, 0])])
+      end
+
       private
 
       def bounded(value, limit)

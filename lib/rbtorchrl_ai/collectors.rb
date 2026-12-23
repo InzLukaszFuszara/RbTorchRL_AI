@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative 'collectors/split_trajectories'
+require_relative 'collectors/state'
 require_relative 'collectors/multi_collector'
 
 module RbTorchRLAI
@@ -14,6 +15,7 @@ module RbTorchRLAI
     # Partia ma wsad [*env.batch_size, czas]. Wpis [:collector, :traj_ids] numeruje trajektorie.
     class Collector
       include Enumerable
+      include State
 
       attr_reader :env, :policy, :frames_per_batch, :total_frames
       # Liczba dotychczas zebranych kroków.
@@ -56,6 +58,32 @@ module RbTorchRLAI
       # Kończy bieżące epizody; następna partia zacznie się od resetu.
       def reset
         @current = nil
+        renumber if @ids
+        self
+      end
+
+      # Ustawia licznik kroków i zaczyna nowe epizody.
+      def skip(count)
+        @frames = count
+        reset
+      end
+
+      # Stan do wznowienia zbierania: licznik kroków, bieżące epizody, środowisko i polityka.
+      def state_dict
+        state = policy_state.set(:env, env.state_dict)
+        state.set(:current, @current) if @current && env.resumable?
+        state.set(:traj_ids, T.tensor([*@ids, @next_id], dtype: :int64)) if @ids
+        state
+      end
+
+      # Epizody środowisk, których stanu nie da się zapisać (np. Gymnasium), zaczynają się od nowa.
+      def load_state_dict(state)
+        load_policy_state(state)
+        env.load_state_dict(state.get(:env))
+        *@ids, @next_id = Ops.flat_values(state.get(:traj_ids)) if state.key?(:traj_ids)
+        return reset unless state.key?(:current)
+
+        @current = state.get(:current).rebatch(env.batch_size)
         self
       end
 
@@ -83,6 +111,12 @@ module RbTorchRLAI
         output = policy.call(input)
         output.each_leaf { |key, value| output.set(key, T.zeros_like(value)) unless value.equal?(before.get(key, nil)) }
         env.rand_action(output)
+      end
+
+      # Nadaje nowe numery wszystkim bieżącym trajektoriom.
+      def renumber
+        @ids = Array.new(@width) { |index| @next_id + index }
+        @next_id += @width
       end
 
       # Numery trajektorii kroku; zakończone trajektorie otrzymują potem nowe numery.

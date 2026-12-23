@@ -21,7 +21,8 @@ Każda wersja jest gotowa, gdy:
 | [0.7.0](#070--wiele-agentów) | Wiele agentów | gotowa |
 | [0.8.0](#080--modele-świata-i-planowanie) | Modele świata i planowanie | gotowa |
 | [0.9.0](#090--dreamer-v3-i-td-mpc2) | Dreamer V3 i TD-MPC2 | gotowa |
-| [0.10.0](#0100--gpu-trenery-i-logowanie) | GPU, trenery i logowanie | planowana |
+| [0.10.0](#0100--trenery-wznawianie-i-logowanie) | Trenery, wznawianie i logowanie | gotowa |
+| [0.11.0](#0110--gpu-i-duże-modele-świata) | GPU i duże modele świata | planowana |
 | [1.0.0](#100--stabilne-api) | Stabilne API | planowana |
 
 ## 0.1.0 – pełna ścieżka uczenia
@@ -101,13 +102,17 @@ Każda wersja jest gotowa, gdy:
 - [x] Sieci, planer i `TdMpc2Loss`
 - [x] Przykład, w którym Dreamer uczy się sterowania
 
-## 0.10.0 – GPU, trenery i logowanie
+## 0.10.0 – trenery, wznawianie i logowanie
+
+- [x] Gotowe trenery: `PPOTrainer`, `SACTrainer`, `DQNTrainer`
+- [x] Zapis i wznowienie całego treningu razem z buforem i kolektorem
+- [x] `TensorboardLogger`, nagrywanie obrazu środowiska
+- [x] `KLAdaptiveLR`, wczesne zatrzymanie, okresowa ocena polityki
+- [x] Przykład PPO z trenerem i wznawianiem
+
+## 0.11.0 – GPU i duże modele świata
 
 - [ ] Wybór urządzenia we wszystkich klasach i testy na CUDA, wymaga maszyny z GPU
-- [ ] Gotowe trenery: `PPOTrainer`, `SACTrainer`, `DQNTrainer`
-- [ ] Zapis i wznowienie całego treningu razem z buforem i kolektorem
-- [ ] `TensorboardLogger`, nagrywanie obrazu środowiska
-- [ ] `KLAdaptiveLR`, wczesne zatrzymanie PPO, okresowa ocena polityki
 - [ ] `TdMpc2Trainer` i `DreamerV3Trainer`, sieci Dreamer V3 dla obrazów i akcji dyskretnych
 - [ ] Profilowanie i pomiar szybkości względem TorchRL
 

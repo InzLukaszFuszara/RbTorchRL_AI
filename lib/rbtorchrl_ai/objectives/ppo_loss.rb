@@ -81,6 +81,14 @@ module RbTorchRLAI
         @samples_mc_kl = samples_mc_kl
       end
 
+      # Oprócz wag zawiera bieżącą wagę kary.
+      def state_dict = super.set(:beta, T.tensor(beta.to_f, dtype: :float64))
+
+      def load_state_dict(state)
+        @beta = state.get(:beta).item if state.key?(:beta)
+        super
+      end
+
       private
 
       def objective_entries(dict, distribution, log_weight)

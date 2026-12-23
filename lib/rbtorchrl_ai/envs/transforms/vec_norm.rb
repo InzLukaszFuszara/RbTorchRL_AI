@@ -31,13 +31,14 @@ module RbTorchRLAI
       # Statystyki do zapisu na dysk.
       def state_dict
         stats.each_with_object(TensorDict.new) do |(key, value), result|
-          value.each_pair { |field, tensor| result.set([key, field], tensor) }
+          value.each_pair { |field, tensor| result.set(Keys.join(key, field), tensor) }
         end
       end
 
       def load_state_dict(state)
-        @stats = state.keys.to_h do |key|
-          [key, Stats.new(*%i[total squares weight].map { |field| state.get([key, field]).clone })]
+        saved = in_keys.select { |key| state.key?(Keys.join(key, :total)) }
+        @stats = saved.to_h do |key|
+          [key, Stats.new(*%i[total squares weight].map { |field| state.get(Keys.join(key, field)).clone })]
         end
         self
       end

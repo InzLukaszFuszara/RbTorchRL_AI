@@ -50,10 +50,19 @@ module RbTorchRLAI
         get((0...size).to_a).save(File.join(directory, ARCHIVE))
       end
 
+      # Usuwa z katalogu dane wcześniejszego zapisu.
+      def self.remove_saved(directory)
+        FileUtils.rm_rf([ARCHIVE, FILES].map { |name| File.join(directory, name) })
+      end
+
       # Podaje kolejne części danych zapisanych przez save dowolnego rodzaju pamięci.
       def self.each_saved(directory, rows: 10_000)
         files = File.join(directory, FILES)
-        return yield(TensorDict.load(File.join(directory, ARCHIVE))) unless LazyMemmapStorage.exist?(files)
+        archive = File.join(directory, ARCHIVE)
+        unless LazyMemmapStorage.exist?(files)
+          yield TensorDict.load(archive) if File.exist?(archive)
+          return
+        end
 
         saved = LazyMemmapStorage.open(files)
         (0...saved.size).each_slice(rows) { |indices| yield saved.get(indices) }

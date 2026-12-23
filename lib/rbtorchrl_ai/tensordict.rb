@@ -101,6 +101,11 @@ module RbTorchRLAI
       self
     end
 
+    # Te same tensory w słowniku o innym wsadzie, także na zagnieżdżonych poziomach.
+    def rebatch(size)
+      each_leaf.with_object(TensorDict.new({}, size)) { |(key, tensor), result| result.set(key, tensor) }
+    end
+
     def empty?
       @entries.empty?
     end

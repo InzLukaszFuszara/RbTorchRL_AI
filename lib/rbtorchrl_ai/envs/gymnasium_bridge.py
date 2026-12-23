@@ -45,10 +45,21 @@ def to_action(space, action):
     return numpy.asarray(action, dtype=space.dtype).reshape(space.shape)
 
 
+def render_shape(env):
+    """Kształt obrazu; pierwszy obraz istnieje dopiero po resecie."""
+    if env.render_mode != "rgb_array":
+        return None
+    env.reset()
+    return list(env.render().shape)
+
+
 def handle(env, request):
     name = request["name"]
     if name == "spaces":
-        return {"observation": describe(env.observation_space), "action": describe(env.action_space)}
+        return {"observation": describe(env.observation_space), "action": describe(env.action_space),
+                "render_shape": render_shape(env)}
+    if name == "render":
+        return {"image": pack(env.render())}
     if name == "reset":
         observation, _ = env.reset(seed=request.get("seed"))
         return {"observation": pack(observation)}

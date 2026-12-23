@@ -106,6 +106,29 @@ module RbTorchRLAI
         { nil => root, next: following }
       end
 
+      # Czy stan epizodu mieści się w słowniku i state_dict, więc przerwany epizod można dokończyć w innym programie?
+      def resumable? = true
+
+      # Stan spoza słownika kroku: generator liczb losowych i statystyki transformacji.
+      def state_dict
+        TensorDict.new({ generator: generator.get_state })
+      end
+
+      def load_state_dict(state)
+        generator.set_state(state.get(:generator))
+        self
+      end
+
+      # Obraz RGB [*batch_size, wysokość, szerokość, 3] typu uint8 dla słownika zwróconego przez reset albo step.
+      def render(_dict)
+        raise NotImplementedError, "#{self.class} cannot be rendered"
+      end
+
+      # [wysokość, szerokość, 3] obrazu z metody render.
+      def render_shape
+        raise NotImplementedError, "#{self.class} cannot be rendered"
+      end
+
       # Zwalnia zasoby środowiska.
       def close; end
 

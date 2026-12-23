@@ -101,15 +101,13 @@ module RbTorchRLAI
         self
       end
 
-      # Zapisuje dane i stan samplera do katalogu.
+      # Zapisuje dane, stan samplera i jego generatora liczb losowych do katalogu.
       def save(directory)
         FileUtils.mkdir_p(directory)
         @lock.synchronize do
-          raise 'Cannot save an empty buffer' if empty?
-
-          storage.save(directory)
-          state = TensorDict.new(sampler.state_dict).set(:cursor, T.tensor(writer.cursor, dtype: :int64))
-          state.save(File.join(directory, 'state.pt'))
+          empty? ? Storage.remove_saved(directory) : storage.save(directory)
+          state = { cursor: T.tensor(writer.cursor, dtype: :int64), random: Ops.random_state(sampler.random) }
+          TensorDict.new(sampler.state_dict).update(state).save(File.join(directory, 'state.pt'))
         end
         self
       end
@@ -121,7 +119,9 @@ module RbTorchRLAI
         Storage.each_saved(directory) { |part| extend(part) }
 
         writer.cursor = state.delete(:cursor).item if writer.respond_to?(:cursor=)
+        random = state.delete(:random) if state.key?(:random)
         sampler.load_state_dict(state.to_h)
+        sampler.random = Ops.random_from_state(random) if random
         self
       end
 

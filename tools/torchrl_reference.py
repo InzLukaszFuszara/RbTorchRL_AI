@@ -1106,6 +1106,18 @@ def td_mpc2_plan(world_model, policy, ensemble, start):
             "mean": plain(output["next", "_tdmpc2_prev_mean"])}
 
 
+def kl_adaptive_lr_case():
+    from torchrl.objectives import KLAdaptiveLR
+    optimizer = torch.optim.Adam([torch.nn.Parameter(torch.zeros(1))], lr=1e-3)
+    schedule = KLAdaptiveLR(optimizer, target_kl=0.01, factor=2.0, min_lr=1e-4, max_lr=5e-3)
+    divergences = [0.05, 0.021, 0.01, 0.0, -0.1, 0.004, 0.001, 0.001, 0.001, 0.001] + [1.0] * 7
+    rates = []
+    for divergence in divergences:
+        schedule.step(divergence)
+        rates.append(schedule.get_last_lr()[0])
+    return {"lr": 1e-3, "kl": divergences, "rates": rates}
+
+
 def main():
     torch.manual_seed(0)
     functional = functional_cases()
@@ -1125,6 +1137,7 @@ def main():
     result["world_models"] = {"planners": planner_cases(), "dreamer": dreamer_cases(), "novelty": novelty_cases(),
                               "imitation": imitation_cases(), "scores": score_cases()}
     result["dreamer_v3"], result["td_mpc2"] = dreamer_v3_cases(), td_mpc2_cases()
+    result["kl_adaptive_lr"] = kl_adaptive_lr_case()
     with open(sys.argv[1], "w", encoding="utf-8") as file:
         json.dump(result, file)
 

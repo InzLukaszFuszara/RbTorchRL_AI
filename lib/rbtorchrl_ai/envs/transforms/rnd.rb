@@ -25,6 +25,17 @@ module RbTorchRLAI
         self
       end
 
+      def state_dict
+        TensorDict.new({ mean: mean, var: var, count: T.tensor(count.to_f, dtype: :float64) })
+      end
+
+      def load_state_dict(state)
+        @mean = state.get(:mean).clone
+        @var = state.get(:var).clone
+        @count = state.get(:count).item
+        self
+      end
+
       def normalize(values) = (values.to(:float32) - mean) / std
       def std = var.clamp_min(1e-8).sqrt
     end
@@ -67,7 +78,26 @@ module RbTorchRLAI
         spec
       end
 
+      # Statystyki i wagi obu sieci. Bez tej samej sieci docelowej wznowione uczenie miałoby inną nagrodę.
+      def state_dict
+        TensorDict.new(parts.transform_values(&:state_dict))
+      end
+
+      def load_state_dict(state)
+        parts.each { |name, part| part.load_state_dict(state.get(name)) }
+        self
+      end
+
       private
+
+      def parts
+        networks = Modules::TensorDictSequential.new(
+          [predictor_network, target_network].map do |network|
+            Modules::TensorDictModule.new(network, in_keys: in_keys, out_keys: out_keys)
+          end
+        )
+        { networks: networks, obs_rms: obs_rms, reward_rms: reward_rms }.compact
+      end
 
       def novelty(observation)
         obs_rms.update(observation) if obs_rms && updating
