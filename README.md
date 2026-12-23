@@ -25,7 +25,7 @@ Opis wszystkich klas i metod tworzy polecenie `bundle exec rake rdoc` w katalogu
 
 ## Instalacja
 
-Potrzebujesz Ruby 3.1 lub nowszego i LibTorch 2.15.0. Najpierw zainstaluj rbtorch_ai według
+Potrzebujesz Ruby od 3.1 do 4.0 i LibTorch 2.15.0. Najpierw zainstaluj rbtorch_ai według
 [instrukcji dla Linuksa](https://github.com/InzLukaszFuszara/RbTorch_AI/blob/main/BUILDING_LINUX.md) albo
 [dla Windows](https://github.com/InzLukaszFuszara/RbTorch_AI/blob/main/BUILDING_WINDOWS.md). Potem:
 
@@ -511,6 +511,7 @@ bundle install
 bundle exec rake            # testy, testy urządzeń i RuboCop
 bundle exec rake rdoc        # opis klas w katalogu doc
 bundle exec rake test_device # tylko położenie tensorów, na zastępczym urządzeniu
+ruby tools/check_installed.rb # tutoriale i przykłady na zainstalowanym gemie, około 3 minut
 ```
 
 Dane wzorcowe odtworzysz poleceniem `python3 -B tools/torchrl_reference.py test/fixtures/torchrl.json` po instalacji
