@@ -57,6 +57,7 @@ module RbTorchRLAI
         target = dict.get(tensor_keys[:value_target])
         old = dict.get(tensor_keys[:value]) if @clip_value
         value = critic_network.call(dict.clone(recurse: false)).get(tensor_keys[:value])
+        target, value, old = critic_inputs(target, value, old)
         loss = Objectives.distance_loss(target, value, @loss_critic_type)
         if old
           loss, fraction = Objectives.clip_value_loss(old, value, target, loss, clip_value: @clip_value,
@@ -67,6 +68,9 @@ module RbTorchRLAI
       end
 
       def critic_loss_name = :loss_critic
+
+      # Miejsce na normalizację celu, wartości i poprzedniej wartości.
+      def critic_inputs(target, value, old) = [target, value, old]
 
       def explained_variance(target, value)
         residual = (target - value.detach).var(false)

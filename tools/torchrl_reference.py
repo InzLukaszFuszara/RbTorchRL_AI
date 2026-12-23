@@ -25,6 +25,8 @@ from torchrl.modules import (Actor, BatchRenorm1d, DistributionalQValueActor, GR
                              ProbabilisticActor, QValueActor, TanhNormal, TruncatedNormal, ValueOperator)
 from torchrl.envs.utils import ExplorationType, set_exploration_type
 from torchrl.modules import DiffusionActor, DTActor, FlowMatchingPolicy, OneStepPolicy, OnlineDTActor
+from torchrl.modules import (MultiAgentConvNet, MultiAgentMLP, PopArtValueNorm, QMixer, QValueModule, RunningValueNorm,
+                             VDNMixer)
 from torchrl.modules.models.act import ACTModel
 from torchrl.modules.tensordict_module.actors import DecisionTransformerInferenceWrapper
 from torchrl.modules.distributions import OneHotCategorical, Ordinal
@@ -33,6 +35,7 @@ from torchrl.objectives.value import functional as vf
 
 OBS, ACT, N = 3, 2, 4
 BATCH, TIME = 2, 6
+AGENTS, STATE = 3, 5
 
 
 def no_noise():
@@ -545,6 +548,115 @@ def offline_cases():
     return {**decision_transformer_cases(), **generative_cases(), "action_chunk": action_chunk_case()}
 
 
+def multi_agent_mlp(outputs, centralized=False, share_params=True):
+    return MultiAgentMLP(OBS, outputs, n_agents=AGENTS, centralized=centralized, share_params=share_params,
+                         num_cells=[8], activation_class=nn.Tanh)
+
+
+def multi_agent_nets():
+    result, options = {}, [(c, s) for c in (False, True) for s in (False, True)]
+    observation, image = torch.randn(BATCH, AGENTS, OBS), torch.randn(BATCH, AGENTS, 2, 7, 7)
+    for centralized, shared in options:
+        name = f"{'central' if centralized else 'local'}_{'shared' if shared else 'separate'}"
+        conv = MultiAgentConvNet(AGENTS, centralized=centralized, share_params=shared, in_features=2, num_cells=[3, 4],
+                                 kernel_sizes=3, strides=1)
+        for kind, net, data in (("mlp", multi_agent_mlp(2, centralized, shared), observation), ("conv", conv, image)):
+            result[f"{kind}_{name}"] = {"centralized": centralized, "share_params": shared, "input": plain(data),
+                                        "output": plain(net(data)), "weights": plain(dict(net.named_parameters()))}
+    return result
+
+
+def multi_agent_data(action, agent_reward=False):
+    """Wspólne done i nagroda, a gdy agent_reward, nagroda osobna dla każdego agenta."""
+    data = transitions(action)
+    for part in (data, data["next"]):
+        del part["observation"]
+        part["agents"] = TensorDict({"observation": torch.randn(BATCH, TIME, AGENTS, OBS)}, [BATCH, TIME, AGENTS])
+        part["state"] = torch.randn(BATCH, TIME, STATE)
+    data["agents", "action"] = data.pop("action")
+    if agent_reward:
+        del data["next", "reward"]
+        data["next", "agents", "reward"] = torch.randn(BATCH, TIME, AGENTS, 1)
+    return data
+
+
+def multi_agent_run(loss, data, modules, targets=()):
+    """Uruchamia stratę i zapisuje wagi oraz gradienty modułów o podanych nazwach."""
+    before = data.clone()
+    halve_targets(loss, targets)
+    out = loss(data)
+    sum(v for k, v in out.items() if k.startswith("loss")).backward()
+    result = {"input": plain(before), "output": plain(out), "networks": {}}
+    for name in modules:
+        params = getattr(loss, f"{name}_params").flatten_keys(".")
+        result["networks"][name] = {"weights": plain({k: v.data for k, v in params.items()}),
+                                    "grads": plain({k: v.grad for k, v in params.items() if v.grad is not None})}
+    if "td_error" in data.keys():
+        result["priority"] = plain(data["td_error"])
+    return result
+
+
+def qmixer_case(mixer, in_keys, shared, estimator):
+    names = [("agents", key) for key in ("action_value", "action", "chosen_action_value")]
+    network = TensorDictModule(multi_agent_mlp(N, share_params=shared), in_keys=[("agents", "observation")],
+                               out_keys=[names[0]])
+    actor = TensorDictSequential(network, QValueModule(action_space="categorical", action_value_key=names[0],
+                                                       out_keys=[names[1], names[0], names[2]]))
+    mixer = TensorDictModule(mixer, in_keys=[names[2], *in_keys], out_keys=["chosen_action_value"])
+    loss = obj.QMixerLoss(actor, mixer, action_space="categorical")
+    loss.make_value_estimator(estimator[0], **estimator[1])
+    data = multi_agent_data(torch.randint(0, N, (BATCH, TIME, AGENTS)))
+    modules = ["local_value_network", *(["mixer_network"] if in_keys else [])]
+    return multi_agent_run(loss, data, modules, modules)
+
+
+def mappo_case(cls, centralized, shared, agent_reward=False, **options):
+    actor = ProbabilisticActor(
+        TensorDictModule(multi_agent_mlp(N, share_params=shared), in_keys=[("agents", "observation")],
+                         out_keys=[("agents", "logits")]),
+        in_keys=[("agents", "logits")], out_keys=[("agents", "action")],
+        distribution_class=torch.distributions.Categorical, return_log_prob=True)
+    critic = TensorDictModule(multi_agent_mlp(1, centralized, shared), in_keys=[("agents", "observation")],
+                              out_keys=[("agents", "state_value")])
+    data = multi_agent_data(torch.randint(0, N, (BATCH, TIME, AGENTS)), agent_reward)
+    data["agents", "action_log_prob"] = -torch.rand(BATCH, TIME, AGENTS) - 1
+    loss = cls(actor, critic, **options)
+    loss.set_keys(action=("agents", "action"), sample_log_prob=("agents", "action_log_prob"),
+                  value=("agents", "state_value"), **({"reward": ("agents", "reward")} if agent_reward else {}))
+    loss.make_value_estimator(loss.default_value_estimator, gamma=0.9, lmbda=0.8)
+    before = data.clone()
+    loss.value_estimator(data, params=loss.critic_network_params, target_params=loss.target_critic_network_params)
+    advantage, target = data["advantage"].clone(), data["value_target"].clone()
+    result = multi_agent_run(loss, data, ["actor_network", "critic_network"])
+    return {**result, "input": plain(before), "advantage": plain(advantage), "value_target": plain(target)}
+
+
+def value_norm_cases():
+    batches = [torch.randn(4, AGENTS, 1) * 3 + 5, torch.randn(2, AGENTS, 1) - 1]
+    result = {"batches": [plain(batch) for batch in batches]}
+    for name, norm in (("pop_art", PopArtValueNorm(beta=0.9)), ("running", RunningValueNorm())):
+        for batch in batches:
+            norm.update(batch)
+        result[name] = {"normalized": plain(norm.normalize(batches[0])), "scale": plain(norm.scale()),
+                        "denormalized": plain(norm.denormalize(batches[1]))}
+    return result
+
+
+def multi_agent_cases():
+    return {
+        "nets": multi_agent_nets(), "value_norms": value_norm_cases(),
+        "losses": {
+            "qmix": qmixer_case(QMixer((STATE,), 8, AGENTS, "cpu"), ["state"], True, ("td0", {"gamma": 0.9})),
+            "qmix_lambda": qmixer_case(QMixer((STATE,), 8, AGENTS, "cpu"), ["state"], False,
+                                       ("tdlambda", {"gamma": 0.9, "lmbda": 0.8})),
+            "vdn": qmixer_case(VDNMixer(AGENTS, "cpu"), [], True, ("td0", {"gamma": 0.9})),
+            "mappo": mappo_case(obj.multiagent.MAPPOLoss, True, True),
+            "mappo_norm": mappo_case(obj.multiagent.MAPPOLoss, True, False, value_norm=PopArtValueNorm(beta=0.9),
+                                     clip_value=True),
+            "ippo": mappo_case(obj.multiagent.IPPOLoss, False, True, agent_reward=True,
+                               value_norm=RunningValueNorm())}}
+
+
 def main():
     torch.manual_seed(0)
     functional = functional_cases()
@@ -560,6 +672,7 @@ def main():
     result["images"], result["actions"], result["tic_tac_toe"] = image_cases(), action_cases(), tic_tac_toe_cases()
     result["offline"] = offline_cases()
     result["losses"].update(fql_cases())
+    result["multi_agent"] = multi_agent_cases()
     with open(sys.argv[1], "w", encoding="utf-8") as file:
         json.dump(result, file)
 

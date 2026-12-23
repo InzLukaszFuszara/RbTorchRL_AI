@@ -18,7 +18,7 @@ Każda wersja jest gotowa, gdy:
 | [0.4.0](#040--obrazy-i-kolejne-transformacje) | Obrazy i kolejne transformacje | gotowa |
 | [0.5.0](#050--równoległe-zbieranie-danych) | Równoległe zbieranie danych | gotowa |
 | [0.6.0](#060--uczenie-offline-i-duże-bufory) | Uczenie offline i duże bufory | gotowa |
-| [0.7.0](#070--wiele-agentów) | Wiele agentów | planowana |
+| [0.7.0](#070--wiele-agentów) | Wiele agentów | gotowa |
 | [0.8.0](#080--modele-świata-i-planowanie) | Modele świata i planowanie | planowana |
 | [0.9.0](#090--gpu-trenery-i-logowanie) | GPU, trenery i logowanie | planowana |
 | [1.0.0](#100--stabilne-api) | Stabilne API | planowana |
@@ -81,10 +81,10 @@ Każda wersja jest gotowa, gdy:
 
 ## 0.7.0 – wiele agentów
 
-- [ ] Grupy agentów w `TensorDict` i specyfikacjach
-- [ ] `MultiAgentMLP`, `MultiAgentConvNet`, `VDNMixer`, `QMixer`
-- [ ] `QMixerLoss`, `MAPPOLoss`, `IPPOLoss`
-- [ ] Proste środowisko kooperacyjne w Ruby i przykład MAPPO
+- [x] Grupy agentów w `TensorDict` i specyfikacjach
+- [x] `MultiAgentMLP`, `MultiAgentConvNet`, `VDNMixer`, `QMixer`
+- [x] `QMixerLoss`, `MAPPOLoss`, `IPPOLoss`
+- [x] Proste środowisko kooperacyjne w Ruby i przykład MAPPO
 
 ## 0.8.0 – modele świata i planowanie
 

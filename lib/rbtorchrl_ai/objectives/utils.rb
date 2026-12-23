@@ -56,9 +56,12 @@ module RbTorchRLAI
       [spec.low, spec.high].map { |bound| bound.dim > 1 ? bound.flatten(0, -2).select(0, 0) : bound }
     end
 
-    # Standaryzacja do średniej 0 i odchylenia 1.
-    def standardize(tensor, eps: 1e-6)
-      (tensor - tensor.mean) / tensor.std.clamp_min(eps)
+    # Standaryzacja do średniej 0 i odchylenia 1. Dla wymiarów exclude_dims, np. agentów, statystyki są osobne.
+    def standardize(tensor, eps: 1e-6, exclude_dims: [])
+      return (tensor - tensor.mean) / tensor.std.clamp_min(eps) if exclude_dims.empty?
+
+      dims = (0...tensor.dim).to_a - exclude_dims.map { |dim| Ops.wrap(dim, tensor.dim) }
+      (tensor - tensor.mean(dims, true)) / tensor.std(dims, true, true).clamp_min(eps)
     end
 
     # Ogranicza zmianę wartości stanu do clip_value i wybiera gorszą ze strat. Zwraca też udział obcięć.

@@ -41,14 +41,15 @@ module RbTorchRLAI
       # in_keys to wpisy z parametrami rozkładu; nazwa wpisu jest nazwą argumentu konstruktora.
       # Hash { wpis => argument } podaje nazwy jawnie.
       def initialize(param_module, in_keys:, distribution_class:, distribution_options: {}, out_key: :action,
-                     return_log_prob: false, log_prob_key: :"#{out_key}_log_prob", spec: nil)
+                     return_log_prob: false, log_prob_key: nil, spec: nil)
         @param_module = param_module
         @param_keys = in_keys.is_a?(Hash) ? in_keys : Keys.list(in_keys).to_h { |key| [key, Array(key).last] }
         @distribution_class = distribution_class
         @distribution_options = distribution_options
         @action_key = Keys.unravel(out_key)
         @return_log_prob = return_log_prob
-        @log_prob_key = Keys.unravel(log_prob_key)
+        *group, name = Array(@action_key)
+        @log_prob_key = Keys.unravel(log_prob_key || [*group, :"#{name}_log_prob"])
         @spec = spec
       end
 
@@ -96,9 +97,11 @@ module RbTorchRLAI
 
       attr_reader :action_space, :action_mask_key
 
-      # spec: ustala action_space. action_mask_key: wpis bool z dozwolonymi akcjami.
-      def initialize(network, in_keys: [:observation], action_space: nil, spec: nil, action_mask_key: nil)
-        super(network, in_keys: in_keys, out_keys: %i[action_value action chosen_action_value])
+      # spec: ustala action_space. action_mask_key: wpis bool z dozwolonymi akcjami. out_keys: inne nazwy wyników
+      # w tej samej kolejności, np. we wpisie grupy agentów.
+      def initialize(network, in_keys: [:observation], action_space: nil, spec: nil, action_mask_key: nil,
+                     out_keys: %i[action_value action chosen_action_value])
+        super(network, in_keys: in_keys, out_keys: out_keys)
         @action_space = action_space || QValueActor.action_space_of(spec)
         @action_mask_key = action_mask_key
         return if ACTION_SPACES.include?(@action_space)
@@ -115,19 +118,17 @@ module RbTorchRLAI
       end
 
       def call(dict)
-        dict.set(:action_value, evaluate(dict))
-        index = allowed(dict).argmax(-1)
-        chosen = dict.get(:action_value).gather(-1, index.unsqueeze(-1))
-        dict.set(:action, action_space == :one_hot ? one_hot(index, dict.get(:action_value)) : index)
-        dict.set(:chosen_action_value, chosen)
+        values = evaluate(dict)
+        index = allowed(dict, values).argmax(-1)
+        action = action_space == :one_hot ? one_hot(index, values) : index
+        write(dict, [values, action, values.gather(-1, index.unsqueeze(-1))])
       end
       alias forward call
 
       private
 
       # Wartości akcji po zastosowaniu maski.
-      def allowed(dict)
-        values = dict.get(:action_value)
+      def allowed(dict, values)
         action_mask_key ? values.masked_fill(~dict.get(action_mask_key), -Float::INFINITY) : values
       end
 

@@ -1,0 +1,84 @@
+# frozen_string_literal: true
+
+module RbTorchRLAI
+  module Modules
+    # Normalizacja celów krytyka statystykami zbieranymi w czasie uczenia, dla MAPPOLoss.
+    #
+    # shape: kształt końcowych wymiarów o osobnych statystykach.
+    class ValueNorm
+      def initialize(shape: [1], epsilon: 1e-5)
+        @shape = Array(shape)
+        @epsilon = epsilon
+        @state = {}
+      end
+
+      def normalize(target) = (target - mean) / scale
+      def denormalize(value) = (value * scale) + mean
+
+      # Uwzględnia nowe cele o kształcie [*wsad, *shape].
+      def update(target)
+        unless target.sizes.last(@shape.size) == @shape
+          raise ArgumentError, "Expected targets ending with #{@shape.inspect}, got #{target.sizes.inspect}"
+        end
+
+        T::NoGradGuard.new { accumulate(target.detach.reshape([-1, *@shape])) }
+        self
+      end
+
+      # Bieżące odchylenie standardowe.
+      def scale = variance.clamp_min(@epsilon).sqrt
+
+      def state_dict
+        TensorDict.new(@state.transform_values(&:clone))
+      end
+
+      def load_state_dict(state)
+        @state = @state.to_h { |key, _| [key, state.get(key).clone] }
+        self
+      end
+    end
+
+    # Średnia krocząca z poprawką na początkowe zera (van Hasselt i in., PopArt). beta: waga poprzednich statystyk.
+    class PopArtValueNorm < ValueNorm
+      def initialize(beta: 0.99999, **options)
+        super(**options)
+        @beta = beta
+        @state = { mean: T.zeros(@shape), mean_square: T.zeros(@shape), weight: T.zeros([]) }
+      end
+
+      def mean = @state[:mean] / weight
+
+      private
+
+      def weight = @state[:weight].clamp_min(@epsilon)
+      def variance = (@state[:mean_square] / weight) - mean.square
+
+      def accumulate(rows)
+        fresh = { mean: rows.mean([0]), mean_square: rows.square.mean([0]), weight: T.ones([]) }
+        @state = @state.to_h { |key, value| [key, (value * @beta) + (fresh[key] * (1 - @beta))] }
+      end
+    end
+
+    # Średnia i wariancja wszystkich dotychczasowych celów.
+    class RunningValueNorm < ValueNorm
+      def initialize(**options)
+        super
+        @state = { mean: T.zeros(@shape), squares: T.zeros(@shape), count: T.zeros([]) }
+      end
+
+      def mean = @state[:mean]
+
+      private
+
+      def variance = @state[:squares] / @state[:count].clamp_min(1)
+
+      def accumulate(rows)
+        count = rows.size(0)
+        total = @state[:count] + count
+        change = rows.mean([0]) - mean
+        squares = @state[:squares] + (rows.var([0], false) * count) + (change.square * @state[:count] * count / total)
+        @state = { mean: mean + (change * count / total), squares: squares, count: total }
+      end
+    end
+  end
+end

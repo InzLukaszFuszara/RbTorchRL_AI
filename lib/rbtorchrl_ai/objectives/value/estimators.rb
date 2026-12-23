@@ -37,7 +37,7 @@ module RbTorchRLAI
           write_values(dict, target_network || value_network) if value_network
           value = dict.get(tensor_keys[:value])
           advantage, target = estimate(value, signals(dict, dict.get([:next, tensor_keys[:value]])))
-          advantage = Objectives.standardize(advantage, eps: 1e-4) if @average
+          advantage = standardize(advantage) if @average
           dict.set(tensor_keys[:advantage], advantage).set(tensor_keys[:value_target], target)
         end
       end
@@ -68,6 +68,8 @@ module RbTorchRLAI
       def target_for(_dict, signals)
         returns(signals)
       end
+
+      def standardize(advantage) = Objectives.standardize(advantage, eps: 1e-4)
 
       def guarded(&block)
         Modules.with_recurrent_mode(true) do
@@ -159,6 +161,24 @@ module RbTorchRLAI
       end
     end
 
+    # GAE dla wielu agentów. Wartości mają kształt [*wsad, czas, agenci, 1].
+    #
+    # Nagroda i :done mogą być wspólne, o kształcie [*wsad, czas, 1], albo osobne dla każdego agenta.
+    class MultiAgentGAE < GAE
+      private
+
+      def estimate(value, signals)
+        shared = signals.to_a.drop(1).map { |signal| signal.dim == value.dim ? signal : per_agent(signal, value) }
+        gamma = signals.gamma
+        gamma = per_agent(gamma, value) if gamma.is_a?(T::Tensor) && gamma.dim < value.dim
+        ValueFunctional.generalized_advantage_estimate(gamma, lmbda, value, *shared, time_dim: -3)
+      end
+
+      def per_agent(tensor, value) = tensor.unsqueeze(-2).expand(value.sizes)
+
+      def standardize(advantage) = Objectives.standardize(advantage, eps: 1e-4, exclude_dims: [-2])
+    end
+
     # V-trace dla danych zebranych przez starszą politykę. Wymaga wpisu z logarytmem prawdopodobieństwa akcji.
     class VTrace < ValueEstimator
       attr_reader :actor
@@ -194,6 +214,7 @@ module RbTorchRLAI
 
     # Klasy estymatorów według nazwy.
     VALUE_ESTIMATORS = { td0: TD0Estimator, td1: TD1Estimator, td_lambda: TDLambdaEstimator, gae: GAE,
+                         multi_agent_gae: MultiAgentGAE,
                          vtrace: VTrace }.freeze
   end
 end

@@ -27,7 +27,7 @@ module RbTorchRLAI
 
       def initialize(spec, action_key)
         @spec = spec
-        @action_key = action_key
+        @action_key = Keys.unravel(action_key)
       end
 
       def in_keys = [action_key]
@@ -75,8 +75,13 @@ module RbTorchRLAI
                  else
                    spec.rand(action.sizes[0...(action.dim - spec.shape.size)])
                  end
-        replaced = T.rand(dict.batch_size) < eps
+        replaced = T.rand(decision_shape(dict, action)) < eps
         dict.set(action_key, Ops.where_right(replaced, random, action))
+      end
+
+      # Dla wpisu grupy, np. [:agents, :action], każdy agent losuje niezależnie.
+      def decision_shape(dict, action)
+        action_key.is_a?(Array) ? action.sizes.first(dict.dim + 1) : dict.batch_size
       end
     end
 
