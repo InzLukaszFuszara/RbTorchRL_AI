@@ -17,7 +17,7 @@ Każda wersja jest gotowa, gdy:
 | [0.3.0](#030--sieci-rekurencyjne-i-trajektorie) | Sieci rekurencyjne i trajektorie | gotowa |
 | [0.4.0](#040--obrazy-i-kolejne-transformacje) | Obrazy i kolejne transformacje | gotowa |
 | [0.5.0](#050--równoległe-zbieranie-danych) | Równoległe zbieranie danych | gotowa |
-| [0.6.0](#060--uczenie-offline-i-duże-bufory) | Uczenie offline i duże bufory | planowana |
+| [0.6.0](#060--uczenie-offline-i-duże-bufory) | Uczenie offline i duże bufory | gotowa |
 | [0.7.0](#070--wiele-agentów) | Wiele agentów | planowana |
 | [0.8.0](#080--modele-świata-i-planowanie) | Modele świata i planowanie | planowana |
 | [0.9.0](#090--gpu-trenery-i-logowanie) | GPU, trenery i logowanie | planowana |
@@ -72,12 +72,12 @@ Każda wersja jest gotowa, gdy:
 
 ## 0.6.0 – uczenie offline i duże bufory
 
-- [ ] Magazyn na dysku w plikach mapowanych do pamięci, odpowiednik `LazyMemmapStorage`
-- [ ] `TensorDictReplayBuffer` z kilkoma źródłami (`ReplayBufferEnsemble`)
-- [ ] Wczytywanie zbiorów Minari i D4RL
-- [ ] `DTLoss`, `OnlineDTLoss` i `DecisionTransformer`
-- [ ] `DiffusionBCLoss`, `FQLLoss`, `ACTLoss`
-- [ ] Przykład: IQL albo CQL na gotowym zbiorze
+- [x] Magazyn na dysku w plikach mapowanych do pamięci, odpowiednik `LazyMemmapStorage`
+- [x] Losowanie z kilku buforów (`ReplayBufferEnsemble`)
+- [x] Wczytywanie zbiorów Minari i D4RL
+- [x] `DTLoss`, `OnlineDTLoss` i `DecisionTransformer`
+- [x] `DiffusionBCLoss`, `FQLLoss`, `ACTLoss`
+- [x] Przykład: IQL albo CQL na gotowym zbiorze
 
 ## 0.7.0 – wiele agentów
 

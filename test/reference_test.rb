@@ -43,6 +43,8 @@ class ReferenceTest < TorchTest
     discrete_cql: [:DiscreteCQLLoss, %i[q_actor], { delay_value: false }],
     discrete_iql: [:DiscreteIQLLoss, %i[discrete_actor discrete_q_network critic],
                    { action_space: :one_hot, expectile: 0.7, temperature: 3.0 }],
+    fql: [:FQLLoss, %i[flow_policy one_step_policy q_network], { alpha: 3.0 }],
+    fql_min: [:FQLLoss, %i[flow_policy one_step_policy q_network], { q_aggregation: :min, normalize_q_loss: true }],
     distributional_dqn: [:DistributionalDQNLoss, %i[distributional_actor], { gamma: 0.9 }]
   }.freeze
   # TorchRL zwraca maksima tylko w DDPG, a wariancję i ESS liczy po pierwszym wymiarze wsadu, tu [2, 6] zamiast [12].
@@ -164,7 +166,8 @@ class ReferenceTest < TorchTest
   end
 
   def reference_order(reference)
-    reference.values_at('actor_network', 'qvalue_network', 'value_network', 'critic_network').compact.flatten
+    reference.values_at('actor_network', 'qvalue_network', 'value_network', 'critic_network',
+                        'flow_policy').compact.flatten
   end
 
   # Nazwy warstw: layers.0.weight w Ruby to 0.weight w Pythonie.
@@ -235,6 +238,9 @@ class ReferenceTest < TorchTest
   def q_network
     Modules::ValueOperator.new(mlp(OBS + ACT, 1), in_keys: %i[observation action])
   end
+
+  def flow_policy = Modules::FlowMatchingPolicy.new(mlp(OBS + ACT + 1, ACT), action_dim: ACT, num_steps: 4)
+  def one_step_policy = Modules::OneStepPolicy.new(mlp(OBS + ACT, ACT), action_dim: ACT)
 
   def normalized_q_network
     network = Modules::MLP.new(in_features: OBS + ACT, out_features: 1, num_cells: [8],

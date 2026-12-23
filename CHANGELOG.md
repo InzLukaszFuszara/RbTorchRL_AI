@@ -1,5 +1,17 @@
 # Zmiany
 
+## 0.6.0
+
+Niewydana na rubygems.org.
+
+- `LazyMemmapStorage`: bufor w plikach mapowanych do pamięci, który można otworzyć w innym programie.
+- `ReplayBufferEnsemble`: partie z kilku buforów o zadanych udziałach albo prawdopodobieństwach.
+- `Datasets.minari` i `Datasets.d4rl`: zbiory offline wczytywane przez osobny proces Pythona.
+- `DecisionTransformer`, `DTActor`, `OnlineDTActor` i `DecisionTransformerInferenceWrapper` z `DTLoss`
+  i `OnlineDTLoss`.
+- `DiffusionActor` z `DiffusionBCLoss`, `FlowMatchingPolicy` i `OneStepPolicy` z `FQLLoss`, `ACTModel`
+  i `ActionChunkTransform` z `ACTLoss`.
+
 ## 0.5.0
 
 Niewydana na rubygems.org.
