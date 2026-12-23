@@ -1,5 +1,21 @@
 # Zmiany
 
+## 0.11.0
+
+Niewydana na rubygems.org.
+
+- `DreamerV3Trainer` i `TdMpc2Trainer`. Wznowione uczenie daje te same wagi, co uczenie bez przerwy.
+- `DreamerV3ImageEncoder`, `DreamerV3ImageDecoder` i `DreamerV3DiscreteActor`: Dreamer V3 dla obrazów i akcji
+  dyskretnych.
+- `DreamerV3Agent` buduje wszystkie sieci Dreamer V3 na podstawie specyfikacji środowiska.
+- `DreamerV3Optimizer` (LaProp z ograniczaniem gradientu względem wag) i `OptimizerGroup`.
+- Transformacja `OneHotAction` oraz `TdMpc2Planner#prepare_env`.
+- `Data.arrival_records` dodaje wpis `:sequence_end`, dzięki któremu fragmenty mogą obejmować kilka krótkich epizodów.
+- Próbka z bufora powstaje 1,5-2 razy szybciej, a zbieranie danych z `TanhNormal` trwa o około jedną piątą krócej.
+- Narzędzia `tools/bench_torchrl.rb` i `tools/bench_torchrl.py` porównują szybkość z TorchRL.
+- Przykład `examples/dreamer_pixels_catch.rb`.
+- Wybór urządzenia i testy na CUDA przeniesiono do 0.12.0.
+
 ## 0.10.0
 
 Niewydana na rubygems.org.

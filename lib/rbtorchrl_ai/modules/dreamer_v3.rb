@@ -27,6 +27,16 @@ module RbTorchRLAI
         end
       end
 
+      # Warstwa splotowa albo transponowana o krokach 2 i nieparzystym boku filtra.
+      def convolution(type, from, size, **options)
+        width = options.delete(:kernel_size)
+        type.new(from, size, width, stride: 2, padding: width / 2, **options).tap do |layer|
+          weight, bias = layer.named_parameters.values_at('weight', 'bias')
+          initialize_weight(weight, from * width * width)
+          T::NoGradGuard.new { bias.zero_ }
+        end
+      end
+
       # depth bloków o szerokości width.
       def blocks(in_features, width, depth)
         Array.new(depth) do |index|
@@ -111,6 +121,7 @@ module RbTorchRLAI
       end
 
       def forward(state, belief, action)
+        action = action.to(belief.dtype)
         action /= action.detach.abs.clamp_min(1)
         features = T.cat(@projections.zip([belief, state, action]).map { |layer, input| layer.forward(input) }, -1)
         reset, candidate, update = gates(features, belief)

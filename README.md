@@ -15,7 +15,7 @@ opublikowany na rubygems.org, więc zbuduj go z repozytorium:
 
 ```sh
 gem build rbtorchrl_ai.gemspec
-gem install rbtorchrl_ai-0.10.0.gem
+gem install rbtorchrl_ai-0.11.0.gem
 ```
 
 ## Pierwsze kroki
@@ -67,6 +67,7 @@ wątku CPU. Inne ziarno daje inny wynik, a DQN waha się najbardziej.
 | `ruby -Ilib examples/mappo_spread.rb` | 600 000 | 112 s | trzej współpracujący agenci: średnia suma nagród -29,5, losowe ruchy -53,6 |
 | `ruby -Ilib examples/planning_pendulum.rb` | 20 000 | 29 s | planowanie na uczonym modelu: średnia suma nagród -146, losowe akcje -1147 |
 | `ruby -Ilib examples/dreamer_pendulum.rb` | 12 000 | 316 s | Dreamer V3: średnia suma nagród -128, losowe akcje -1182 |
+| `ruby -Ilib examples/dreamer_pixels_catch.rb` | 16 000 | 634 s | Dreamer V3 z obrazu: 100% złapanych piłek, a dla ziaren 1 i 2 84% i 88% |
 | `ruby -Ilib examples/td_mpc2_pendulum.rb` | 8000 | 304 s | TD-MPC2: średnia suma nagród -122, losowe akcje -1141 |
 
 Przykład `parallel_ppo_gymnasium.rb` zbiera dane w czterech procesach i wymaga Pythona z Gymnasium i MuJoCo. Dla
@@ -78,10 +79,10 @@ Przykład `parallel_ppo_gymnasium.rb` zbiera dane w czterech procesach i wymaga 
 | --- | --- |
 | `TensorDict` | zagnieżdżone klucze, indeksowanie, zmiana kształtu, `stack`, `cat`, zapis na dysk |
 | `Data` | specyfikacje: `Unbounded`, `Bounded`, `Categorical`, `OneHot`, `MultiCategorical`, `MultiOneHot`, `Binary`, `Composite`; `ReplayBuffer` i `PrioritizedReplayBuffer`; próbkowanie losowe, bez zwracania, priorytetowe i fragmentami trajektorii; `LazyMemmapStorage`, `ReplayBufferEnsemble`, `Datasets` (Minari i D4RL); `MultiStep`, `BurnInTransform`, `ActionChunkTransform`, `MCTSForest`, `arrival_records` |
-| `Envs` | `PendulumEnv`, `CartPoleEnv`, `TicTacToeEnv`, `CatchEnv` (obserwacja jest obrazem), `SpreadEnv` (gra zespołowa), `ModelBasedEnv`, `SerialEnv`, `ParallelEnv`, `GymnasiumEnv`, `GymLikeEnv` (dla obiektów Ruby z interfejsem Gymnasium), `TransformedEnv` i 40 transformacji, `check_env_specs`, `step_mdp` |
-| `Modules` | `MLP`, `ConvNet`, `DuelingMLP`, `NoisyLinear`, `LSTMModule`, `GRUModule`, `BatchRenorm1d`, `Actor`, `ValueOperator`, `ProbabilisticActor`, `QValueActor`, `DistributionalQValueActor`, `DecisionTransformer`, `DTActor`, `OnlineDTActor`, `DiffusionActor`, `FlowMatchingPolicy`, `OneStepPolicy`, `ACTModel`, `MultiAgentMLP`, `MultiAgentConvNet`, `VDNMixer`, `QMixer`, `PopArtValueNorm`, `RunningValueNorm`, `PercentileValueNorm`, `RSSMPrior`, `RSSMPosterior`, `RSSMRollout`, `DreamerActor`, `RSSMPriorV3`, `RSSMPosteriorV3`, `RSSMRolloutV3`, `RSSMStateEstimatorV3`, `DreamerV3MLP`, `DreamerV3Actor`, `DreamerV3BlockGRU`, `SymExpTwoHot`, `SymlogTwoHot`, `WorldModel`, `TdMpc2`, `TdMpc2QEnsemble`, `CEMPlanner`, `MPPIPlanner`, `TdMpc2Planner`, `MCTSPlanner`; rozkłady `IndependentNormal`, `TanhNormal`, `TruncatedNormal`, `Ordinal`, `Composite`, `Categorical`, `OneHotCategorical`, `Delta`; eksploracja epsilon-zachłanna, gaussowska i Ornsteina-Uhlenbecka |
+| `Envs` | `PendulumEnv`, `CartPoleEnv`, `TicTacToeEnv`, `CatchEnv` (obserwacja jest obrazem), `SpreadEnv` (gra zespołowa), `ModelBasedEnv`, `SerialEnv`, `ParallelEnv`, `GymnasiumEnv`, `GymLikeEnv` (dla obiektów Ruby z interfejsem Gymnasium), `TransformedEnv` i 41 transformacji, `check_env_specs`, `step_mdp` |
+| `Modules` | `MLP`, `ConvNet`, `DuelingMLP`, `NoisyLinear`, `LSTMModule`, `GRUModule`, `BatchRenorm1d`, `Actor`, `ValueOperator`, `ProbabilisticActor`, `QValueActor`, `DistributionalQValueActor`, `DecisionTransformer`, `DTActor`, `OnlineDTActor`, `DiffusionActor`, `FlowMatchingPolicy`, `OneStepPolicy`, `ACTModel`, `MultiAgentMLP`, `MultiAgentConvNet`, `VDNMixer`, `QMixer`, `PopArtValueNorm`, `RunningValueNorm`, `PercentileValueNorm`, `RSSMPrior`, `RSSMPosterior`, `RSSMRollout`, `DreamerActor`, `RSSMPriorV3`, `RSSMPosteriorV3`, `RSSMRolloutV3`, `RSSMStateEstimatorV3`, `DreamerV3MLP`, `DreamerV3Actor`, `DreamerV3DiscreteActor`, `DreamerV3ImageEncoder`, `DreamerV3ImageDecoder`, `DreamerV3Agent`, `DreamerV3BlockGRU`, `SymExpTwoHot`, `SymlogTwoHot`, `WorldModel`, `TdMpc2`, `TdMpc2QEnsemble`, `CEMPlanner`, `MPPIPlanner`, `TdMpc2Planner`, `MCTSPlanner`; rozkłady `IndependentNormal`, `TanhNormal`, `TruncatedNormal`, `Ordinal`, `Composite`, `Categorical`, `OneHotCategorical`, `Delta`; eksploracja epsilon-zachłanna, gaussowska i Ornsteina-Uhlenbecka |
 | `Objectives` | DQN, Double DQN i C51, DDPG, TD3, TD3+BC, SAC, dyskretny SAC, REDQ, CrossQ, TQC, CQL i IQL (także dla akcji dyskretnych), REINFORCE, A2C, PPO (podstawowe, z obcinaniem, z karą KL), BC, Decision Transformer (`DTLoss`, `OnlineDTLoss`), `DiffusionBCLoss`, `FQLLoss`, `ACTLoss`, `QMixerLoss` (QMIX i VDN), `MAPPOLoss`, `IPPOLoss`, Dreamer (`DreamerModelLoss`, `DreamerActorLoss`, `DreamerValueLoss`), Dreamer V3 (`DreamerV3ModelLoss`, `DreamerV3ActorLoss`, `DreamerV3ValueLoss`, `DreamerV3Loss`), `TdMpc2Loss`, `RNDLoss`, `GAILLoss`, `AMPLoss`; estymatory TD(0), TD(1), TD(lambda), GAE, GAE wielu agentów i V-trace; `SoftUpdate`, `HardUpdate` |
-| `Collectors`, `Trainers`, `Record` | `Collector`, `MultiSyncCollector`, `MultiAsyncCollector`, `split_trajectories`, `Trainer` ze zdarzeniami i zapisem stanu, `PPOTrainer`, `SACTrainer`, `DQNTrainer`, `Evaluator`, `Checkpointer`, `EarlyStopping`, `KLAdaptiveLR`, `KLStopping`; `CSVLogger`, `ConsoleLogger`, `TensorboardLogger`, `VideoRecorder` |
+| `Collectors`, `Trainers`, `Record` | `Collector`, `MultiSyncCollector`, `MultiAsyncCollector`, `split_trajectories`, `Trainer` ze zdarzeniami i zapisem stanu, `PPOTrainer`, `SACTrainer`, `DQNTrainer`, `DreamerV3Trainer`, `TdMpc2Trainer`, `DreamerV3Optimizer`, `Evaluator`, `Checkpointer`, `EarlyStopping`, `KLAdaptiveLR`, `KLStopping`; `CSVLogger`, `ConsoleLogger`, `TensorboardLogger`, `VideoRecorder` |
 
 ## Gotowe trenery
 
@@ -316,6 +317,26 @@ env = RL::Envs::TransformedEnv.new(RL::Envs::PendulumEnv.new(batch_size: [2]), R
 p RL::Data.arrival_records(env.rollout(10)).batch_size
 ```
 
+`DreamerV3Agent` buduje wszystkie sieci na podstawie specyfikacji środowiska, a `DreamerV3Trainer` prowadzi uczenie.
+Obserwacja może być wektorem albo obrazem `[kanały, wysokość, szerokość]`, a akcja ciągła albo dyskretna. Tak wygląda
+gra w łapanie piłki, w której agent widzi tylko piksele:
+
+```ruby
+env = RL::Envs::TransformedEnv.new(RL::Envs::CatchEnv.new(rows: 8, columns: 8, cell: 2, batch_size: [4]),
+                                   RL::Envs::PermuteTransform.new([-1, -3, -2]))
+agent = RL::Modules::DreamerV3Agent.new(env, observation_key: :pixels, hidden_dim: 32, belief_dim: 32,
+                                             num_categoricals: 4, num_classes: 4, num_blocks: 2,
+                                             image: { depth: 4, mults: [1, 2], kernel_size: 3 })
+trainer = RL::Trainers::DreamerV3Trainer.from_env(env, agent: agent, total_frames: 128, frames_per_batch: 64,
+                                                       batch_size: 4, slice_len: 8, replay_ratio: 1)
+trainer.train
+p trainer.optim_count                         # 4
+```
+
+`replay_ratio` to liczba kroków z bufora użytych w uczeniu na jeden krok środowiska. Wartości, przy których agent się
+uczy, zawiera [examples/dreamer_pixels_catch.rb](examples/dreamer_pixels_catch.rb). Przy małym `entropy_bonus` polityka
+zbyt wcześnie wybiera jedną akcję i nagroda nie rośnie.
+
 Straty pierwszej wersji algorytmu, `DreamerModelLoss`, `DreamerActorLoss` i `DreamerValueLoss`, wywołuje się kolejno:
 `model_loss.world_data` jest wejściem straty polityki, a `actor_loss.imagined_data` wejściem straty krytyka. Porównano je
 z TorchRL, ale pełne uczenie sprawdzono tylko dla Dreamer V3.
@@ -336,8 +357,9 @@ env = RL::Envs::TransformedEnv.new(RL::Envs::PendulumEnv.new(batch_size: [2]), R
 p env.rollout(5, policy: planner)[:action].sizes
 ```
 
-`TdMpc2Loss` uczy model i sieci Q, a jego metoda `actor_loss` politykę. Pętlę uczenia zawiera
-[examples/td_mpc2_pendulum.rb](examples/td_mpc2_pendulum.rb).
+`TdMpc2Loss` uczy model i sieci Q, a jego metoda `actor_loss` politykę. Gotową pętlę ma
+`TdMpc2Trainer.from_env(env, planner: planner, total_frames: 8000)`, który sam dodaje potrzebne transformacje. Pętlę
+napisaną ręcznie zawiera [examples/td_mpc2_pendulum.rb](examples/td_mpc2_pendulum.rb).
 
 ### Nowość i naśladowanie
 
@@ -350,8 +372,8 @@ Plik `test/fixtures/torchrl.json` zawiera wyniki oryginalnego TorchRL 0.15.0 z t
 wariantów funkcji straty (wartości, gradienty wszystkich wag i priorytety), estymatory wartości, rozkłady, LSTM i GRU w
 obu trybach, rekurencyjne PPO, `split_trajectories`, transformacje obrazów i akcji, `TicTacToeEnv`,
 `ActionChunkTransform`, `MultiStep`, `PendulumEnv`, sieci wielu agentów, normalizację wartości, planery CEM, MPPI i
-TD-MPC2, sieci RSSM Dreamer V3, zapis liczb dwoma punktami, oceny gałęzi MCTS oraz `KLAdaptiveLR`. Dopuszczalna różnica wynosi 1e-4, dla
-gradientów Decision Transformera, dyfuzji i ACT większych od 1 jest względna, a dla `MultiStep` i wahadła 1e-5.
+TD-MPC2, sieci RSSM i sieci obrazowe Dreamer V3, `DreamerV3Optimizer`, zapis liczb dwoma punktami, oceny gałęzi MCTS
+oraz `KLAdaptiveLR`. Dopuszczalna różnica wynosi 1e-4, dla gradientów Decision Transformera, dyfuzji i ACT większych od 1 jest względna, a dla `MultiStep` i wahadła 1e-5.
 
 Świadome różnice:
 
@@ -372,7 +394,7 @@ gradientów Decision Transformera, dyfuzji i ACT większych od 1 jest względna,
   poprzedniego epizodu.
 - Transformacje obrazów przyjmują rozmiar w kolejności wysokość, szerokość. `Resize(w, h)` i `Crop(w, h)` w TorchRL
   traktują pierwszą liczbę jako wysokość mimo nazwy `w`.
-- `from_env` mają wszystkie trzy trenery, a w TorchRL tylko `PPOTrainer`. Składniki dołącza `attach`, a nie `register_op`.
+- `from_env` mają wszystkie trenery, a w TorchRL tylko `PPOTrainer`. Składniki dołącza `attach`, a nie `register_op`.
 - `Evaluator` liczy tylko pierwszy epizod każdego środowiska. `KLStopping` nie ma odpowiednika w TorchRL.
 - `EarlyStopping` domyślnie obserwuje miarę od początku (`wait_for: 0`), a TorchRL od 1 000 000 kroków.
 - Zapis trenera zawsze obejmuje bufor i kolektor; `save(katalog, buffer: false)` pomija bufor.
@@ -398,8 +420,8 @@ gradientów Decision Transformera, dyfuzji i ACT większych od 1 jest względna,
   strata z niego nie korzysta.
 - `DreamerV3ModelLoss` stosuje `unimix` w obu trybach `kl_mode`. TorchRL pomija tę opcję w trybie `balanced`.
 - Obserwacje porównywane przez `DreamerV3ModelLoss` podaje opcja `reconstructions`, a nie klucze `pixels` i `reco_pixels`.
-- Dreamer V3 nie ma jeszcze gotowych sieci dla obrazów (`DreamerV3ImageEncoder`, `DreamerV3ImageDecoder`) ani polityki
-  dyskretnej `DreamerV3DiscreteActor`. Dla obrazów można użyć `ObsEncoder` i `ObsDecoder`.
+- `DreamerV3Agent`, `DreamerV3Trainer` i `OneHotAction` nie mają odpowiednika w TorchRL 0.15, które ma tylko części
+  składowe Dreamer V3. `TdMpc2Trainer` nie ma opcji `seed_pretrain_steps`.
 - `TdMpc2Planner` planuje dla całego wsadu naraz, a średnia planu jest we wpisie `:planner_mean`. TorchRL liczy każde
   środowisko osobno.
 - `TdMpc2Loss` nie obsługuje masek uzupełnionych kroków, więc fragmenty muszą mieć pełną długość `horizon`.
@@ -409,6 +431,27 @@ gradientów Decision Transformera, dyfuzji i ACT większych od 1 jest względna,
 - `SpreadEnv` nie ma odpowiednika w TorchRL. Zasady pochodzą z `simple_spread`, ale zderzenie pary agentów odejmuje
   1 od wspólnej nagrody, a agenci się nie odpychają.
 - `CartPoleEnv` nie ma odpowiednika w TorchRL, który korzysta z Gymnasium. Równania i progi są takie jak w `CartPole-v1`.
+
+## Szybkość
+
+Mediana czasu jednego wywołania na jednym wątku procesora, bez GPU. Operacje i sieci są te same, a środowisko w Pythonie
+jest napisane na wzór `PendulumEnv` z tego gema:
+
+| Operacja | RbTorchRL_AI | TorchRL 0.15 |
+| --- | --- | --- |
+| zebranie 50 kroków z 16 środowisk | 69 ms | 37 ms |
+| GAE dla 16 x 128 kroków | 3,1 ms | 3,0 ms |
+| krok optymalizacji PPO, 256 próbek | 3,6 ms | 3,3 ms |
+| krok optymalizacji SAC, 256 próbek | 17 ms | 13 ms |
+| zapis 2048 kroków do bufora | 1,3 ms | 0,27 ms |
+| próbka 256 kroków z bufora | 0,35 ms | 0,09 ms |
+
+To mediany z pięciu uruchomień; kolejne uruchomienia różniły się nawet o połowę.
+
+Jedno działanie na małym tensorze trwa przez rbtorch_ai około 14 µs, a w PyTorch około 1,2 µs. Dlatego zbieranie danych,
+złożone z wielu małych działań, jest wolniejsze niż w TorchRL. Większy `batch_size` środowiska
+zmniejsza tę różnicę. Pomiar powtórzysz poleceniami `ruby -Ilib tools/bench_torchrl.rb` i
+`python tools/bench_torchrl.py` z `OMP_NUM_THREADS=1`.
 
 ## Rozwój
 

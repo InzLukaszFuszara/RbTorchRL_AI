@@ -50,7 +50,7 @@ module RbTorchRLAI
 
         batch = @lock.synchronize do
           indices, info = sampler.sample(storage, count)
-          add_entries(storage.get(indices), info.merge(index: T.tensor(indices, dtype: :int64)))
+          add_entries(storage.get(indices), info.merge(index: Ops.positions(indices)))
         end
         transform ? transform.call(batch) : batch
       end

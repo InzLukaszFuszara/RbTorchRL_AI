@@ -82,6 +82,19 @@ module RbTorchRLAI
       end
     end
 
+    # Pozwala polityce zwracać akcje jako wektory one-hot, gdy środowisko przyjmuje numery (Categorical).
+    class OneHotAction < Transform
+      def transform_action_spec(spec)
+        return spec.to_one_hot_spec if spec.is_a?(Data::Categorical)
+
+        raise ArgumentError, "OneHotAction needs a Categorical action spec, got #{spec.class}"
+      end
+
+      def inverse(dict)
+        dict.set(:action, dict.get(:action).to(:int64).argmax(-1))
+      end
+    end
+
     # Pozwala polityce zwracać akcje z przedziału [-1, 1], a przy standard_normal: false [0, 1].
     #
     # Środowisko otrzymuje action * scale + loc. Bez loc i scale wartości wynikają z granic akcji. Wywołana na danych,

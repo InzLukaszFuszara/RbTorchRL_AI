@@ -1118,6 +1118,38 @@ def kl_adaptive_lr_case():
     return {"lr": 1e-3, "kl": divergences, "rates": rates}
 
 
+def dreamer_v3_image_cases():
+    from torchrl.modules import DreamerV3DiscreteActor, DreamerV3ImageDecoder, DreamerV3ImageEncoder
+    from torchrl.trainers.algorithms.dreamer_v3 import DreamerV3Optimizer
+    images = {"byte": (torch.arange(576) * 7 % 256).to(torch.uint8).reshape(2, 3, 1, 12, 8), "float": torch.rand(2, 1, 12, 8)}
+    encoder = DreamerV3ImageEncoder(in_channels=1, depth=2, mults=(1, 2), kernel_size=3)
+    decoders = [DreamerV3ImageDecoder(10, image_shape=(1, 12, 8), depth=2, mults=(1, 2), kernel_size=3,
+                                      num_blocks=blocks) for blocks in (2, 1)]
+    actor = DreamerV3DiscreteActor(10, 3, depth=1, num_cells=4, unimix=0.1)
+    parts = randomized([encoder, *decoders, actor])
+    state, belief = torch.randn(2, 3, 6), torch.randn(2, 3, 4)
+    output = {"encoded": encoder(images["byte"]), "encoded_float": encoder(images["float"]),
+              "decoded": decoders[0](state, belief), "decoded_dense": decoders[1](state, belief),
+              "logits": actor[0](TensorDict({"state": state, "belief": belief}, [2, 3]))["logits"]}
+    sum(value.square().sum() for value in output.values()).backward()
+    result = {"input": plain({**images, "state": state, "belief": belief}), "features": encoder.output_features((1, 12, 8)),
+              "output": plain(output), **module_grads(*parts)}
+    parameters = [torch.nn.Parameter(torch.randn(3, 2)), torch.nn.Parameter(torch.zeros(4))]
+    optimizer = DreamerV3Optimizer(parameters, lr=0.1, warmup_steps=2, eps=1e-8)
+    steps = []
+    start = [plain({"value": parameter})["value"] for parameter in parameters]
+    for _ in range(4):
+        gradients = [torch.randn_like(parameter) if index == 0 else torch.randn(4) * 0.01
+                     for index, parameter in enumerate(parameters)]
+        gradients[0] = torch.arange(6.0).reshape(3, 2) - len(steps)
+        for parameter, gradient in zip(parameters, gradients):
+            parameter.grad = gradient.clone()
+        optimizer.step()
+        steps.append({"gradients": [plain({"value": item})["value"] for item in gradients],
+                      "parameters": [plain({"value": item})["value"] for item in parameters]})
+    return {**result, "optimizer": {"start": start, "steps": steps}}
+
+
 def main():
     torch.manual_seed(0)
     functional = functional_cases()
@@ -1138,6 +1170,7 @@ def main():
                               "imitation": imitation_cases(), "scores": score_cases()}
     result["dreamer_v3"], result["td_mpc2"] = dreamer_v3_cases(), td_mpc2_cases()
     result["kl_adaptive_lr"] = kl_adaptive_lr_case()
+    result["dreamer_v3_images"] = dreamer_v3_image_cases()
     with open(sys.argv[1], "w", encoding="utf-8") as file:
         json.dump(result, file)
 

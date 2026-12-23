@@ -71,12 +71,17 @@ module RbTorchRLAI
       T.where(expand_right(condition, on_false.sizes), on_true, on_false)
     end
 
+    # Tensor int64 z tablicy liczb całkowitych, dla długich tablic kilka razy szybszy niż T.tensor.
+    def positions(indices)
+      T.from_bytes(indices.pack('q*'), [indices.size], :int64)
+    end
+
     # Pobiera elementy pierwszego wymiaru: Integer usuwa wymiar, pozostałe indeksy go zachowują.
     def index(tensor, idx)
       case idx
       when Integer then tensor.select(0, wrap(idx, tensor.size(0)))
       when Range then tensor.narrow(0, *range_bounds(idx, tensor.size(0)))
-      when Array then T.index(tensor, [as_tensor(idx, dtype: infer_index_dtype(idx))])
+      when Array then T.index(tensor, [index_tensor(idx)])
       when T::Tensor then T.index(tensor, [idx])
       else raise TypeError, "Unsupported index: #{idx.class}"
       end
@@ -87,13 +92,22 @@ module RbTorchRLAI
       value = value.to(tensor.dtype)
       return index(tensor, idx).copy_(value) if idx.is_a?(Integer) || idx.is_a?(Range)
 
-      idx = as_tensor(idx, dtype: infer_index_dtype(idx)) if idx.is_a?(Array)
+      idx = index_tensor(idx) if idx.is_a?(Array)
       tensor.index_put_([idx], value)
+    end
+
+    # Tensor pozycji albo maska bool z tablicy Ruby.
+    def index_tensor(values)
+      return positions(values) if values.all?(Integer)
+
+      as_tensor(values, dtype: infer_dtype(values) == :bool ? :bool : :int64)
     end
 
     # Kształt po zastosowaniu indeksu do pierwszego wymiaru.
     def indexed_shape(shape, idx)
       raise IndexError, 'Cannot index a scalar batch' if shape.empty?
+
+      return idx.sizes + shape.drop(1) if idx.is_a?(T::Tensor) && idx.dtype != :bool
 
       index(T.empty([shape.first, 0]), idx).sizes[0...-1] + shape.drop(1)
     end
@@ -132,10 +146,5 @@ module RbTorchRLAI
       position.negative? ? position + size : position
     end
     private_class_method :from_end
-
-    def infer_index_dtype(values)
-      infer_dtype(values) == :bool ? :bool : :int64
-    end
-    private_class_method :infer_index_dtype
   end
 end
