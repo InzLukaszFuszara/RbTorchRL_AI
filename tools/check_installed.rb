@@ -52,8 +52,8 @@ class InstalledGemCheck
     output, errors, status = execute(program)
     return "#{status}\n#{errors}" unless status.success?
 
-    # Ostrzeżenia z rbtorch_ai nie zależą od tego gema.
-    warnings = errors.lines.grep_v(%r{/rbtorch_ai-})
+    # Ostrzeżenia z innych gemów, np. rbtorch_ai i csv, nie zależą od tego.
+    warnings = errors.lines.grep_v(%r{/gems/(?!rbtorchrl_ai-)[^/]+/(?!gems/).*: warning: })
     return warnings.join if warnings.any?
 
     actual = output.split("#{MARKER}\n", -1).map { |text| mask(text) }
