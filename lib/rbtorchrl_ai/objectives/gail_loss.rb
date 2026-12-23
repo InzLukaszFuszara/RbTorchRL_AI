@@ -50,7 +50,7 @@ module RbTorchRLAI
       # Kara w losowych punktach między danymi eksperta i polityki.
       def gradient_penalty(expert, policy)
         mixed = expert.zip(policy).map do |real, fake|
-          share = T.rand(real.sizes)
+          share = T.rand(real.sizes, device: real.device)
           ((share * fake) + ((1 - share) * real)).detach.requires_grad_(true)
         end
         gradients = T::Autograd.grad([predict(mixed).sum], mixed, create_graph: true)

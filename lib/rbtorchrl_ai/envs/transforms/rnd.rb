@@ -16,6 +16,7 @@ module RbTorchRLAI
       def update(values)
         rows = values.detach.to(:float32).reshape([-1, *@shape])
         size = rows.size(0)
+        follow(rows)
         total = count + size
         change = rows.mean([0]) - mean
         squares = (var * count) + (rows.var([0], false) * size) + (change.square * (count * size / total))
@@ -36,8 +37,19 @@ module RbTorchRLAI
         self
       end
 
-      def normalize(values) = (values.to(:float32) - mean) / std
+      def normalize(values)
+        follow(values)
+        (values.to(:float32) - mean) / std
+      end
+
       def std = var.clamp_min(1e-8).sqrt
+
+      private
+
+      # Statystyki są na urządzeniu danych.
+      def follow(values)
+        @mean, @var = [mean, var].map { |value| Ops.on(value, values) }
+      end
     end
 
     # Nagroda za nowość stanu (Burda i in., Random Network Distillation).
@@ -66,7 +78,7 @@ module RbTorchRLAI
       def call(dict) = dict
 
       def reset(_dict, fresh)
-        fresh.set(out_keys.first, T.zeros(parent.batch_size + [1]))
+        fresh.set(out_keys.first, T.zeros(parent.batch_size + [1], device: device))
       end
 
       def step(_dict, following)

@@ -14,11 +14,11 @@ module RbTorchRLAI
         def initialize(loc:, scale:, tanh_loc: false, upscale: 5.0)
           super()
           @loc = tanh_loc ? (loc / upscale).tanh * upscale : loc
-          @scale = Ops.as_tensor(scale)
+          @scale = Ops.as_tensor(scale, device: loc.device)
         end
 
         def rsample(shape = [])
-          loc + (T.randn(shape + loc.sizes, dtype: loc.dtype) * scale)
+          loc + (T.randn(shape + loc.sizes, dtype: loc.dtype, device: loc.device) * scale)
         end
 
         def log_prob(value)

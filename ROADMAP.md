@@ -23,7 +23,7 @@ Każda wersja jest gotowa, gdy:
 | [0.9.0](#090--dreamer-v3-i-td-mpc2) | Dreamer V3 i TD-MPC2 | gotowa |
 | [0.10.0](#0100--trenery-wznawianie-i-logowanie) | Trenery, wznawianie i logowanie | gotowa |
 | [0.11.0](#0110--duże-modele-świata-i-pomiar-szybkości) | Duże modele świata i pomiar szybkości | gotowa |
-| [0.12.0](#0120--gpu) | GPU | planowana |
+| [0.12.0](#0120--gpu) | GPU | kod gotowy, niesprawdzony na CUDA |
 | [1.0.0](#100--stabilne-api) | Stabilne API | planowana |
 
 ## 0.1.0 – pełna ścieżka uczenia
@@ -120,8 +120,10 @@ Każda wersja jest gotowa, gdy:
 
 ## 0.12.0 – GPU
 
-- [ ] Wybór urządzenia we wszystkich klasach
-- [ ] Testy na CUDA, wymagają maszyny z GPU
+- [x] Wybór urządzenia w środowiskach, buforach, sieciach, stratach, kolektorach i trenerach
+- [x] Testy położenia tensorów na zastępczym urządzeniu, działają bez GPU
+- [x] Testy na CUDA w `test/cuda_test.rb`, pomijane bez karty
+- [ ] Uruchomienie testów na maszynie z kartą NVIDIA
 - [ ] Pomiar szybkości na GPU względem TorchRL
 
 ## 1.0.0 – stabilne API

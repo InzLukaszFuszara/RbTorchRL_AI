@@ -27,7 +27,7 @@ module RbTorchRLAI
       end
 
       def reset_env(_dict)
-        with_observation((T.rand(batch_size + [4], generator: generator) * 0.1) - 0.05)
+        with_observation((uniform_numbers(batch_size + [4]) * 0.1) - 0.05)
       end
 
       def step_env(dict)
@@ -35,7 +35,7 @@ module RbTorchRLAI
         following = integrate(state, *accelerations(state, force(dict.get(:action))))
         position, _, angle, = following
         failed = (position.abs > MAX_POSITION) | (angle.abs > MAX_ANGLE)
-        with_observation(T.stack(following, -1)).set(:reward, T.ones(batch_size + [1]))
+        with_observation(T.stack(following, -1)).set(:reward, T.ones(batch_size + [1], device: device))
                                                 .set(:terminated, failed.unsqueeze(-1))
       end
 

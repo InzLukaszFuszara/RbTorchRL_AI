@@ -21,12 +21,12 @@ module RbTorchRLAI
         end
 
         def scale = @state[:value]
-        def mean = T.zeros([1])
+        def mean = T.zeros_like(scale)
 
         private
 
         def accumulate(rows)
-          low, high = T.quantile(rows, T.tensor([0.05, 0.95]), 0).unbind(0)
+          low, high = T.quantile(rows, T.tensor([0.05, 0.95], device: rows.device), 0).unbind(0)
           @state = { value: scale.lerp((high - low).clamp_min(1.0), @rate) }
         end
       end
@@ -71,7 +71,7 @@ module RbTorchRLAI
         value = q_ensemble.value(choice.get(:latent), choice.get(:action), reduction: :mean, source: :detached)
         @scale.update(value.select(-2, 0))
         objective = (value / @scale.scale) + (choice.get(:scaled_entropy) * @coefficients[:entropy])
-        output(loss_actor: -(objective * decay(states.size(-2)).unsqueeze(-1)).mean,
+        output(loss_actor: -(objective * decay(states.size(-2), states.device).unsqueeze(-1)).mean,
                pi_entropy: choice.get(:entropy).detach.mean, pi_scale: @scale.scale.clone)
       end
 
@@ -128,8 +128,8 @@ module RbTorchRLAI
         codec.loss(logits, targets.unsqueeze(-2).expand(sizes)).mean([-2, -1])
       end
 
-      def decay(steps) = T.pow(@rho, T.arange(steps).to(:float32))
-      def over_time(errors) = (errors * decay(horizon)).mean
+      def decay(steps, device) = T.pow(@rho, T.arange(steps, device: device).to(:float32))
+      def over_time(errors) = (errors * decay(horizon, errors.device)).mean
     end
   end
 end

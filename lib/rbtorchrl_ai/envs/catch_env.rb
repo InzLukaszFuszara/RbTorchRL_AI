@@ -22,8 +22,9 @@ module RbTorchRLAI
       end
 
       def reset_env(_dict)
-        column = T.randint(@columns, batch_size, generator: generator)
-        with_pixels(T.stack([T.zeros_like(column), column], -1), T.full(batch_size, @columns / 2, dtype: :int64))
+        column = T.randint(@columns, batch_size, generator: generator).to(device: device)
+        with_pixels(T.stack([T.zeros_like(column), column], -1),
+                    T.full(batch_size, @columns / 2, dtype: :int64, device: device))
       end
 
       def step_env(dict)
@@ -53,7 +54,8 @@ module RbTorchRLAI
       def with_pixels(ball, paddle)
         row, column = ball.unbind(-1)
         floor = T.full_like(paddle, @rows - 1)
-        channels = [plane(row, column), plane(floor, paddle), T.zeros(batch_size + [@rows, @columns], dtype: :uint8)]
+        channels = [plane(row, column), plane(floor, paddle),
+                    T.zeros(batch_size + [@rows, @columns], dtype: :uint8, device: device)]
         pixels = T.stack(channels, -1).repeat_interleave(@cell, -3).repeat_interleave(@cell, -2)
         TensorDict.new({ ball: ball, paddle: paddle, pixels: pixels }, batch_size)
       end

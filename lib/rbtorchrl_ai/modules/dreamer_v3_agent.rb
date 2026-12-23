@@ -43,6 +43,12 @@ module RbTorchRLAI
         Envs::TransformedEnv.new(env, *adapter&.new, Envs::InitTracker.new, primer)
       end
 
+      # Przenosi wszystkie sieci na podane urządzenie, np. 'cuda'.
+      def to(device)
+        Modules.place(device, world_model, actor, critic)
+        self
+      end
+
       def discrete? = @action[:type] != :continuous
       def image? = @observation_shape.size == 3
 

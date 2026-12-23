@@ -68,7 +68,7 @@ class TdMpc2Test < TorchTest
     subject = planner(num_samples: 16, num_elites: 4, num_pi_trajs: 2)
     previous = T.arange(12).to(:float32).reshape([2, 3, 2])
     dict = TensorDict.new({ planner_mean: previous, is_init: T.tensor([[true], [false]]) }, [2])
-    mean = subject.send(:start_mean, dict, 2)
+    mean = subject.send(:start_mean, dict, T.zeros([2, 4]))
     assert_close T.zeros([3, 2]), mean.select(0, 0)
     assert_close [[8.0, 9.0], [10.0, 11.0], [0.0, 0.0]], mean.select(0, 1)
   end

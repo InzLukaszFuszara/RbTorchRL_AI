@@ -15,8 +15,8 @@ module RbTorchRLAI
         def initialize(loc:, scale:, low: -1.0, high: 1.0, tanh_loc: false, upscale: 5.0)
           super()
           @loc = tanh_loc ? (loc / upscale).tanh * upscale : loc
-          @scale = Ops.as_tensor(scale).clamp_min(EPSILON)
-          @low, @high = [low, high].map { |bound| Ops.as_tensor(bound, dtype: loc.dtype) }
+          @scale = Ops.as_tensor(scale, device: loc.device).clamp_min(EPSILON)
+          @low, @high = [low, high].map { |bound| Ops.as_tensor(bound, dtype: loc.dtype, device: loc.device) }
           raise ArgumentError, 'high must be greater than low' unless (@high > @low).all.item
 
           @start, @stop = [@low, @high].map { |bound| (bound - @loc) / @scale }
@@ -26,7 +26,7 @@ module RbTorchRLAI
 
         # Próbka przez odwróconą dystrybuantę.
         def rsample(shape = [])
-          uniform = T.rand(shape + @start.sizes, dtype: loc.dtype).clamp(EPSILON, 1 - EPSILON)
+          uniform = T.rand(shape + @start.sizes, dtype: loc.dtype, device: loc.device).clamp(EPSILON, 1 - EPSILON)
           position = (@start_cdf + (uniform * @mass)).clamp(EPSILON, 1 - EPSILON)
           bounded((((position * 2) - 1).erfinv * Math.sqrt(2) * scale) + loc)
         end

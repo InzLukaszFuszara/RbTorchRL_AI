@@ -17,7 +17,7 @@ module RbTorchRLAI
       def call(dict) = dict
 
       def reset(_dict, fresh)
-        fresh.set(target, T.zeros(count_shape, dtype: :int64))
+        fresh.set(target, T.zeros(count_shape, dtype: :int64, device: device))
       end
 
       def step(dict, following)
@@ -62,7 +62,7 @@ module RbTorchRLAI
       private
 
       def flag(value)
-        T.full(parent.batch_size + [1], value, dtype: :bool)
+        T.full(parent.batch_size + [1], value, dtype: :bool, device: device)
       end
     end
 

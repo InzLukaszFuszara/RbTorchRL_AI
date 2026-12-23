@@ -192,8 +192,8 @@ module RbTorchRLAI
 
       def imagine(start)
         policy = ->(state) { state.set(actor_model.action_key, action(state)) }
-        data = env.with_batch_size(start.batch_size).rollout(@horizon, policy: policy, tensordict: start,
-                                                                       break_when_any_done: false)
+        model = env.with_batch_size(start.batch_size).to(start.device)
+        data = model.rollout(@horizon, policy: policy, tensordict: start, break_when_any_done: false)
         following = Envs.step_mdp(data)
         value = value_model.call(following.clone(recurse: false)).get(tensor_keys[:value])
         root, continuation = continuations(data, following, value)
@@ -244,12 +244,17 @@ module RbTorchRLAI
           log_prob = distribution.log_prob(imagined_data.get(actor_model.action_key)).unsqueeze(-1)
           target = log_prob * (target - baseline)
         end
-        entropy = @entropy_bonus.zero? ? T.zeros([]) : distribution.entropy_estimate.unsqueeze(-1)
-        [discount * target, (discount * entropy).mean]
+        [discount * target, mean_entropy(distribution, discount)]
+      end
+
+      def mean_entropy(distribution, discount)
+        return T.zeros([], device: discount.device) if @entropy_bonus.zero?
+
+        (discount * distribution.entropy_estimate.unsqueeze(-1)).mean
       end
 
       def return_scale(target)
-        return T.ones([]) unless return_norm
+        return T.ones([], device: target.device) unless return_norm
 
         return_norm.update(target)
         return_norm.scale.squeeze(-1)

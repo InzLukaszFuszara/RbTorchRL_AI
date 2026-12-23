@@ -51,7 +51,7 @@ module RbTorchRLAI
         private
 
         def tensor_bounds
-          @tensor_bounds ||= @bounds.map { |bound| Ops.as_tensor(bound, dtype: loc.dtype) }
+          @tensor_bounds ||= @bounds.map { |bound| Ops.as_tensor(bound, dtype: loc.dtype, device: loc.device) }
         end
 
         def positive?(width)

@@ -24,7 +24,7 @@ module RbTorchRLAI
       # policy: nil daje akcje losowe. init_random_frames: liczba początkowych kroków z losowymi akcjami.
       # total_frames: nil zbiera bez końca. postproc: obiekt z metodą call, np. Data::MultiStep.
       def initialize(env, policy = nil, frames_per_batch:, total_frames: nil, init_random_frames: 0,
-                     exploration_type: :random, postproc: nil)
+                     exploration_type: :random, postproc: nil, policy_device: nil, storing_device: nil)
         @env = env
         @policy = policy
         @frames_per_batch = frames_per_batch
@@ -32,6 +32,7 @@ module RbTorchRLAI
         @init_random_frames = init_random_frames
         @exploration_type = exploration_type
         @postproc = postproc
+        @devices = { policy: policy_device&.to_s, storing: storing_device&.to_s }
         @frames = 0
         @width = env.batch_size.inject(1, :*)
         return if frames_per_batch.positive? && (frames_per_batch % @width).zero?
@@ -52,6 +53,7 @@ module RbTorchRLAI
         batch = T::NoGradGuard.new do
           Modules.with_exploration_type(@exploration_type) { gather(frames_per_batch / @width) }
         end
+        batch = batch.to(device: @devices[:storing]) if @devices[:storing]
         @postproc ? @postproc.call(batch) : batch
       end
 
@@ -83,7 +85,7 @@ module RbTorchRLAI
         *@ids, @next_id = Ops.flat_values(state.get(:traj_ids)) if state.key?(:traj_ids)
         return reset unless state.key?(:current)
 
-        @current = state.get(:current).rebatch(env.batch_size)
+        @current = state.get(:current).rebatch(env.batch_size).to(device: env.device)
         self
       end
 
@@ -97,20 +99,24 @@ module RbTorchRLAI
 
       def advance
         input = @current.clone(recurse: false)
-        acted = frames < @init_random_frames || policy.nil? ? random_step(input) : policy.call(input)
+        acted = frames < @init_random_frames || policy.nil? ? random_step(input) : act(input)
         full, @current = env.step_and_maybe_reset(acted)
         @frames += @width
         full.set(%i[collector traj_ids], trajectory_ids(full.get(%i[next done])))
       end
 
       # Losowa akcja. Pozostałe wyniki polityki to zera, dzięki czemu wszystkie partie mają te same wpisy.
+      # Polityka może działać na innym urządzeniu niż środowisko.
+      def act(input) = Modules.call_on(@devices[:policy], policy, input)
+
       def random_step(input)
         return env.rand_action(input) unless policy
 
+        input = input.to(device: @devices[:policy]) if @devices[:policy]
         before = input.clone(recurse: false)
         output = policy.call(input)
         output.each_leaf { |key, value| output.set(key, T.zeros_like(value)) unless value.equal?(before.get(key, nil)) }
-        env.rand_action(output)
+        env.rand_action(output.to(device: env.device))
       end
 
       # Nadaje nowe numery wszystkim bieżącym trajektoriom.
@@ -123,7 +129,7 @@ module RbTorchRLAI
       def trajectory_ids(done)
         @ids ||= Array.new(@width) { |index| index }
         @next_id ||= @width
-        current = T.tensor(@ids, dtype: :int64).reshape(env.batch_size)
+        current = T.tensor(@ids, dtype: :int64, device: done.device).reshape(env.batch_size)
         Ops.flat_values(done).each_with_index do |finished, index|
           next unless finished
 

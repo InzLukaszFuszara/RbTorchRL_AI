@@ -48,7 +48,9 @@ module RbTorchRLAI
 
       # Wpis key, którego pierwszy krok jest ostatnim stanem rozgrzewki. Nowy epizod zachowuje własny stan.
       def start_with(rest, key, states, time)
-        stored = rest.get(key) { T.zeros(rest.batch_size + states.sizes.drop(time + 1), dtype: states.dtype) }
+        stored = rest.get(key) do
+          T.zeros(rest.batch_size + states.sizes.drop(time + 1), dtype: states.dtype, device: states.device)
+        end
         first = states.narrow(time, states.size(time) - 1, 1)
         fresh = rest.get(:is_init, nil)&.narrow(time, 0, 1)&.reshape(rest.batch_size[0...-1] + [1])
         first = Ops.where_right(fresh, stored.narrow(time, 0, 1), first) if fresh

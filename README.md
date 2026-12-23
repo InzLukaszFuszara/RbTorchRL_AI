@@ -3,7 +3,8 @@
 Gem `rbtorchrl_ai` to port biblioteki [TorchRL](https://github.com/pytorch/rl) do Ruby. Obliczenia wykonuje gem
 [rbtorch_ai](https://rubygems.org/gems/rbtorch_ai), czyli Ruby na LibTorch.
 
-Gem zawiera kompletną ścieżkę uczenia ze wzmocnieniem na CPU: od środowiska do wytrenowanej polityki.
+Gem zawiera kompletną ścieżkę uczenia ze wzmocnieniem: od środowiska do wytrenowanej polityki. Liczy na CPU,
+a obsługa [kart NVIDIA](#karta-graficzna) jest napisana, ale jeszcze niesprawdzona na prawdziwej karcie.
 Nie jest to jeszcze cały TorchRL. Kolejne części opisuje [ROADMAP.md](ROADMAP.md).
 
 ## Instalacja
@@ -15,7 +16,7 @@ opublikowany na rubygems.org, więc zbuduj go z repozytorium:
 
 ```sh
 gem build rbtorchrl_ai.gemspec
-gem install rbtorchrl_ai-0.11.0.gem
+gem install rbtorchrl_ai-0.12.0.gem
 ```
 
 ## Pierwsze kroki
@@ -141,6 +142,38 @@ test_env = RL::Envs::TransformedEnv.new(RL::Envs::CartPoleEnv.new(seed: 1),
                                         RL::Envs::PixelRenderTransform.new, recorder)
 trainer.attach(RL::Trainers::Evaluator.new(test_env, actor, interval: 10_000, recorder: recorder))
 ```
+
+## Karta graficzna
+
+> Obsługa CUDA nie była jeszcze uruchomiona na karcie NVIDIA. Testy sprawdzają na CPU tylko to, czy żaden tensor nie
+> zostaje na niewłaściwym urządzeniu. Jeśli masz kartę, uruchom `bundle exec ruby -Ilib -Itest test/cuda_test.rb`.
+
+Potrzebujesz LibTorch w wersji z CUDA. Trenery przenoszą sieci, stratę i dane po podaniu opcji `device:`, a środowisko
+może zostać na procesorze:
+
+```rb
+trainer = RL::Trainers::SACTrainer.from_env(env, actor: actor, qvalue: qvalue, total_frames: 100_000, device: 'cuda')
+```
+
+Przy własnym uczeniu przenieś sieci **przed** utworzeniem straty i optymalizatora, bo powstają z nich sieci docelowe:
+
+```rb
+RL::Modules.place('cuda', actor, qvalue)
+loss = RL::Objectives::SACLoss.new(actor, qvalue, action_spec: env.action_spec)
+env = RL::Envs::PendulumEnv.new(batch_size: [1024]).to('cuda')
+```
+
+| Element | Wybór urządzenia |
+| --- | --- |
+| `TensorDict` | `td.to(device: 'cuda')`, `td.device`; liczby i tablice trafiają na urządzenie słownika |
+| Środowiska Ruby | `env.to('cuda')` zmienia środowisko, jego transformacje i specyfikacje |
+| Bufor | `LazyTensorStorage.new(rozmiar, device: 'cpu')`; bez opcji na urządzeniu pierwszych danych |
+| `Collector` | `policy_device:` dla polityki i `storing_device:` dla zebranych partii |
+| `Evaluator` | `policy_device:`, domyślnie urządzenie trenera |
+
+Generatory liczb losowych środowisk działają na procesorze, więc to samo ziarno daje te same epizody na każdym
+urządzeniu. `SerialEnv`, `ParallelEnv` i `GymnasiumEnv` liczą na procesorze i przenoszą tylko wyniki. `MultiSyncCollector`
+i `MultiAsyncCollector` używają w procesach kopii polityki na procesorze, bo CUDA nie działa po `fork`.
 
 ## Własna sieć
 
@@ -394,6 +427,8 @@ oraz `KLAdaptiveLR`. Dopuszczalna różnica wynosi 1e-4, dla gradientów Decisio
   poprzedniego epizodu.
 - Transformacje obrazów przyjmują rozmiar w kolejności wysokość, szerokość. `Resize(w, h)` i `Crop(w, h)` w TorchRL
   traktują pierwszą liczbę jako wysokość mimo nazwy `w`.
+- Środowisko zmienia urządzenie metodą `to`, bez opcji `device` w konstruktorze. Trenery mają jedną opcję `device`
+  zamiast `optim_device`, `policy_device` i `storing_device`.
 - `from_env` mają wszystkie trenery, a w TorchRL tylko `PPOTrainer`. Składniki dołącza `attach`, a nie `register_op`.
 - `Evaluator` liczy tylko pierwszy epizod każdego środowiska. `KLStopping` nie ma odpowiednika w TorchRL.
 - `EarlyStopping` domyślnie obserwuje miarę od początku (`wait_for: 0`), a TorchRL od 1 000 000 kroków.
@@ -457,7 +492,8 @@ zmniejsza tę różnicę. Pomiar powtórzysz poleceniami `ruby -Ilib tools/bench
 
 ```sh
 bundle install
-bundle exec rake            # testy i RuboCop
+bundle exec rake            # testy, testy urządzeń i RuboCop
+bundle exec rake test_device # tylko położenie tensorów, na zastępczym urządzeniu
 ```
 
 Dane wzorcowe odtworzysz poleceniem `python3 -B tools/torchrl_reference.py test/fixtures/torchrl.json` po instalacji

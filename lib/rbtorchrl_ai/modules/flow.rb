@@ -22,7 +22,7 @@ module RbTorchRLAI
       end
 
       def draw_noise(observation)
-        T.randn(observation.sizes[0...-1] + [action_dim])
+        T.randn(observation.sizes[0...-1] + [action_dim], device: observation.device)
       end
     end
     private_constant :NoiseToAction
@@ -52,7 +52,7 @@ module RbTorchRLAI
       def forward(observation, noise = draw_noise(observation))
         action = noise
         num_steps.times do |step|
-          time = T.full(action.sizes[0...-1] + [1], step.fdiv(num_steps))
+          time = T.full(action.sizes[0...-1] + [1], step.fdiv(num_steps), device: action.device)
           action += velocity(observation, action, time) / num_steps
         end
         clamp(action)

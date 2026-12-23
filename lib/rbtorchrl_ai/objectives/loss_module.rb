@@ -72,6 +72,11 @@ module RbTorchRLAI
         networks.flat_map(&:networks).uniq(&:object_id).flat_map(&:parameters)
       end
 
+      # Urządzenie wag. Sieci przenosi się na nie przed utworzeniem straty.
+      def device
+        networks.flat_map(&:networks).filter_map { |network| network.parameters.first&.device }.first || 'cpu'
+      end
+
       # Wybiera estymator celu: nazwę z VALUE_ESTIMATORS, klasę albo gotowy obiekt.
       #
       #   loss.make_value_estimator(:td_lambda, gamma: 0.98, lmbda: 0.9)

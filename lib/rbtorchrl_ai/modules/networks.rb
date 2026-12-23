@@ -105,7 +105,7 @@ module RbTorchRLAI
 
       # Liczba cech wyjściowych dla obrazu o podanym kształcie [kanały, wysokość, szerokość].
       def output_size(shape)
-        T::NoGradGuard.new { forward(T.zeros(shape)).size(-1) }
+        T::NoGradGuard.new { forward(T.zeros(shape, device: Modules.device_of(self))).size(-1) }
       end
 
       private

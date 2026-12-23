@@ -43,9 +43,11 @@ module RbTorchRLAI
       def plan(dict)
         batch = dict.batch_size
         planning_env = @planning_envs[batch] ||= env.with_batch_size(batch + [@candidates])
+        planning_env.to(dict.device)
         event = planning_env.action_spec.shape.drop(batch.size + 1)
         start = dict.select(*in_keys).unsqueeze(-1).expand(*batch, @candidates)
-        mean = T.zeros(batch + [1, @horizon] + event, dtype: planning_env.action_spec.dtype)
+        mean = T.zeros(batch + [1, @horizon] + event, dtype: planning_env.action_spec.dtype,
+                                                      device: dict.device)
         std = T.ones_like(mean)
         @optim_steps.times { mean, std = improve(planning_env, start, mean, std) }
         mean.select(batch.size, 0).select(batch.size, 0)
@@ -54,7 +56,8 @@ module RbTorchRLAI
       # Nowa średnia i odchylenie akcji.
       def improve(planning_env, start, mean, std)
         spot = start.dim - 1
-        noise = T.randn(mean.sizes.tap { |sizes| sizes[spot] = @candidates }, dtype: mean.dtype)
+        noise = T.randn(mean.sizes.tap { |sizes| sizes[spot] = @candidates }, dtype: mean.dtype,
+                                                                              device: mean.device)
         steps = (mean + (std * noise)).unbind(spot + 1).map { |action| planning_env.action_spec.project(action) }
         score, top = scores(simulate(planning_env, start, steps)).topk(@top_k, spot)
         summarize(chosen(T.stack(steps, spot + 1), top, spot), score, spot)

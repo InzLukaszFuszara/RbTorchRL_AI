@@ -37,7 +37,7 @@ module RbTorchRLAI
       def forward(observation)
         random = Modules.exploration_type == :random
         shape = observation.sizes[0...-1]
-        action = random ? T.randn(shape + [action_dim]) : T.zeros(shape + [action_dim])
+        action = T.public_send(random ? :randn : :zeros, shape + [action_dim], device: observation.device)
         (num_steps - 1).downto(0) do |step|
           action = denoise(action, observation, step)
           action += T.randn_like(action) * @betas[step].sqrt if random && step.positive?
@@ -49,7 +49,8 @@ module RbTorchRLAI
       private
 
       def denoise(action, observation, step)
-        noise = predict_noise(action, observation, T.full(observation.sizes[0...-1] + [1], step.to_f))
+        noise = predict_noise(action, observation,
+                              T.full(observation.sizes[0...-1] + [1], step.to_f, device: observation.device))
         beta = @betas[step]
         (action - (noise * (beta / (1 - @alphas_cumprod[step]).sqrt))) / (1 - beta).sqrt
       end

@@ -32,7 +32,7 @@ module RbTorchRLAI
         archive = T::Serialize::OutputArchive.new
         entries = each_leaf.to_a
         archive.write(SCHEMA, JSON.generate(batch_size: batch_size, keys: entries.map { |key, _| Array(key) }))
-        entries.each_with_index { |(_, tensor), index| archive.write("tensor_#{index}", tensor.detach.contiguous) }
+        entries.each_with_index { |(_, tensor), index| archive.write("tensor_#{index}", tensor.detach.cpu.contiguous) }
         archive.save_to(path)
         self
       end

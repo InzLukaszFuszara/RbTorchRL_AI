@@ -51,7 +51,7 @@ module RbTorchRLAI
       def gather(following, ahead, time)
         ahead = ahead.squeeze(-1)
         shape = Array.new(ahead.dim, 1).tap { |sizes| sizes[time] = -1 }
-        position = ahead + T.arange(ahead.size(time), dtype: :int64).reshape(shape)
+        position = ahead + T.arange(ahead.size(time), dtype: :int64, device: ahead.device).reshape(shape)
         following.apply { |tensor| tensor.gather(time, Ops.expand_right(position, tensor.sizes)) }
       end
     end

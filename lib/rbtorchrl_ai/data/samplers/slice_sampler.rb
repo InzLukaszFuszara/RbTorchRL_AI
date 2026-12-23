@@ -96,9 +96,9 @@ module RbTorchRLAI
       def boundaries(storage, indices)
         stored = storage.get(indices)
         ends = marks(indices.size, slice_len - 1)
-        ends |= stored.get(%i[next truncated]) if stored.key?(%i[next truncated])
+        ends |= stored.get(%i[next truncated]).cpu if stored.key?(%i[next truncated])
         entries = { %i[next truncated] => ends }
-        entries[:is_init] = marks(indices.size, 0) | stored.get(:is_init) if stored.key?(:is_init)
+        entries[:is_init] = marks(indices.size, 0) | stored.get(:is_init).cpu if stored.key?(:is_init)
         entries
       end
 

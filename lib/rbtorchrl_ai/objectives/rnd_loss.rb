@@ -42,7 +42,7 @@ module RbTorchRLAI
       def masked(error)
         return reduce(error) if @update_fraction == 1
 
-        mask = T.rand(error.sizes).lt(@update_fraction).to(error.dtype)
+        mask = T.rand(error.sizes, device: error.device).lt(@update_fraction).to(error.dtype)
         kept = error * mask
         reduction == :mean ? kept.sum / mask.sum.clamp_min(1) : reduce(kept)
       end

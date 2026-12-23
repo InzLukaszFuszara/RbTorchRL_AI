@@ -130,7 +130,11 @@ module RbTorchRLAI
       # Wpisy opisujące elementy powtarza wzdłuż pozostałych wymiarów wsadu.
       def add_entries(batch, entries)
         shape = batch.batch_size
-        entries.each { |key, value| batch.set(key, value.dim < shape.size ? Ops.expand_right(value, shape) : value) }
+        device = batch.device || 'cpu'
+        entries.each do |key, value|
+          value = Ops.move(value, device)
+          batch.set(key, value.dim < shape.size ? Ops.expand_right(value, shape) : value)
+        end
         batch
       end
     end

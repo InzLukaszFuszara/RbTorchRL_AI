@@ -21,7 +21,9 @@ module RbTorchRLAI
       end
 
       def call(dict)
-        primers.each { |key, spec| dict.set(key, initial(key, spec, dict.batch_size)) }
+        primers.each do |key, spec|
+          dict.set(key, initial(key, spec.to(dict.device || device || 'cpu'), dict.batch_size))
+        end
         dict
       end
 
@@ -50,9 +52,9 @@ module RbTorchRLAI
         return spec.rand(batch) if @random
 
         value = @defaults.fetch(key)
-        return T.full(batch + spec.shape, value, dtype: spec.dtype) unless value.respond_to?(:call)
+        return T.full(batch + spec.shape, value, dtype: spec.dtype, device: spec.device) unless value.respond_to?(:call)
 
-        value = value.call
+        value = Ops.move(value.call, spec.device)
         return value if value.sizes == batch + spec.shape && spec.include?(value)
 
         raise ArgumentError, "Initial value of #{key.inspect} with shape #{value.sizes.inspect} does not match " \

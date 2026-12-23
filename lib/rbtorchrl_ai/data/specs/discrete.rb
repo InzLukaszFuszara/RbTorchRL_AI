@@ -13,7 +13,7 @@ module RbTorchRLAI
       end
 
       def rand(batch = [])
-        T.randint(n, Array(batch) + shape).to(dtype)
+        T.randint(n, Array(batch) + shape, device: device).to(dtype)
       end
 
       # Losuje możliwości wskazane maską bool [*wsad, n].
@@ -30,7 +30,7 @@ module RbTorchRLAI
 
       # Opis tej samej dziedziny w postaci one-hot.
       def to_one_hot_spec
-        OneHot.new(n, shape: shape + [n])
+        OneHot.new(n, shape: shape + [n]).to(device)
       end
 
       private
@@ -60,7 +60,7 @@ module RbTorchRLAI
       end
 
       def rand(batch = [])
-        from_index(T.randint(n, Array(batch) + shape[0...-1]))
+        from_index(T.randint(n, Array(batch) + shape[0...-1], device: device))
       end
 
       # Losuje możliwości wskazane maską bool [*wsad, n].
@@ -68,7 +68,7 @@ module RbTorchRLAI
 
       # Zamienia numer możliwości albo gotowy wektor na tensor one-hot.
       def encode(value)
-        value.is_a?(Integer) ? from_index(T.full(shape[0...-1], value, dtype: :int64)) : super
+        value.is_a?(Integer) ? from_index(T.full(shape[0...-1], value, dtype: :int64, device: device)) : super
       end
 
       # Numery możliwości dla tensora one-hot.
@@ -78,7 +78,7 @@ module RbTorchRLAI
 
       # Opis tej samej dziedziny w postaci numerów.
       def to_categorical_spec
-        Categorical.new(n, shape: shape[0...-1])
+        Categorical.new(n, shape: shape[0...-1]).to(device)
       end
 
       private
@@ -113,7 +113,7 @@ module RbTorchRLAI
       end
 
       def rand(batch = [])
-        T.stack(nvec.map { |n| T.randint(n, Array(batch) + shape[0...-1]) }, -1).to(dtype)
+        T.stack(nvec.map { |n| T.randint(n, Array(batch) + shape[0...-1], device: device) }, -1).to(dtype)
       end
 
       # Maska [*wsad, nvec.sum] to złączone maski kolejnych wyborów.
@@ -124,7 +124,7 @@ module RbTorchRLAI
       private
 
       def limits
-        T.tensor(nvec, dtype: dtype)
+        T.tensor(nvec, dtype: dtype, device: device)
       end
 
       def valid_values?(tensor)
@@ -163,7 +163,7 @@ module RbTorchRLAI
       private
 
       def parts
-        nvec.map { |n| OneHot.new(n, dtype: dtype) }
+        nvec.map { |n| OneHot.new(n, dtype: dtype).to(device) }
       end
 
       def valid_values?(tensor)
@@ -185,7 +185,7 @@ module RbTorchRLAI
       end
 
       def rand(batch = [])
-        T.randint(2, Array(batch) + shape).to(dtype)
+        T.randint(2, Array(batch) + shape, device: device).to(dtype)
       end
 
       private

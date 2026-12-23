@@ -35,7 +35,8 @@ module RbTorchRLAI
       end
 
       def expectile_loss(difference)
-        weight = T.where(difference.gt(0), T.tensor(@expectile), T.tensor(1 - @expectile))
+        positive = difference.gt(0).to(difference.dtype)
+        weight = (positive * @expectile) + ((1 - positive) * (1 - @expectile))
         weight * difference.square
       end
 

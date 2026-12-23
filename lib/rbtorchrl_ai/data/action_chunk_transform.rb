@@ -22,7 +22,7 @@ module RbTorchRLAI
 
       def call(dict)
         time = dict.batch_size.last
-        wanted = T.arange(time).unsqueeze(-1) + T.arange(chunk_size)
+        wanted = T.arange(time, device: dict.device).unsqueeze(-1) + T.arange(chunk_size, device: dict.device)
         wanted = wanted.expand(dict.batch_size + [chunk_size])
         index = T.minimum(wanted, last_steps(dict).unsqueeze(-1))
         dict.set(@chunk_key, gather(dict.get(@action_key), index))
@@ -34,11 +34,11 @@ module RbTorchRLAI
       # Dla każdego kroku numer ostatniego kroku jego epizodu.
       def last_steps(dict)
         time = dict.batch_size.last
-        steps = T.arange(time).expand(dict.batch_size)
+        steps = T.arange(time, device: dict.device).expand(dict.batch_size)
         done = dict.get(%i[next done], nil)
         return T.full_like(steps, time - 1) unless done
 
-        ends = T.where(done.reshape(dict.batch_size), steps, T.tensor(time - 1))
+        ends = steps.masked_fill(~done.reshape(dict.batch_size), time - 1)
         ends.flip([-1]).cummin(-1)[0].flip([-1])
       end
 

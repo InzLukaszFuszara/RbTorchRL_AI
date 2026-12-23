@@ -55,7 +55,8 @@ module RbTorchRLAI
           @simulations.times { simulate(root) }
           counts = Array.new(env.action_spec.n, 0)
           root.actions.zip(root.visits) { |action, count| counts[action] = count }
-          dict.set(:action, T.tensor(counts.index(counts.max))).set(:action_visits, T.tensor(counts))
+          dict.set(:action, T.tensor(counts.index(counts.max), device: dict.device))
+              .set(:action_visits, T.tensor(counts, device: dict.device))
         end
       end
       alias forward call
@@ -88,7 +89,7 @@ module RbTorchRLAI
 
       # Wykonuje akcję. Zapamiętuje następny węzeł, nagrodę i jego pierwszą ocenę.
       def explore(node, index)
-        step = env.step(node.dict.clone(recurse: false).set(:action, T.tensor(node.actions[index])))
+        step = env.step(node.dict.clone(recurse: false).set(:action, T.tensor(node.actions[index], device: env.device)))
         forest.add(step)
         reward = step.get(%i[next reward]).item
         child, value = expand(Envs.step_mdp(step)) unless step.get(%i[next done]).item

@@ -42,7 +42,7 @@ module RbTorchRLAI
           next if share.zero?
 
           part = buffers[number].sample(share)
-          part.set(:buffer_ids, T.full(part.batch_size, number, dtype: :int64))
+          part.set(:buffer_ids, T.full(part.batch_size, number, dtype: :int64, device: part.device))
         end
         batch = TensorDict.cat(fill_weights(parts))
         transform ? transform.call(batch) : batch
@@ -130,7 +130,8 @@ module RbTorchRLAI
         parts.each do |part|
           next if part.key?(:priority_weight)
 
-          part.set(:priority_weight, T.ones(part.batch_size.first(weight.dim), dtype: weight.dtype))
+          part.set(:priority_weight, T.ones(part.batch_size.first(weight.dim), dtype: weight.dtype,
+                                                                               device: weight.device))
         end
       end
     end

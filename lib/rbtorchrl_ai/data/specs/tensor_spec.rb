@@ -5,11 +5,12 @@ module RbTorchRLAI
   module Data
     # Opis dziedziny tensora: kształt, typ i dopuszczalne wartości. Klasa bazowa.
     class TensorSpec
-      attr_reader :shape, :dtype
+      attr_reader :shape, :dtype, :device
 
       def initialize(shape, dtype)
         @shape = Array(shape).freeze
         @dtype = dtype
+        @device = 'cpu'
       end
 
       # Losuje element dziedziny. batch dodaje wymiary z lewej strony.
@@ -29,16 +30,16 @@ module RbTorchRLAI
       end
 
       def zero(batch = [])
-        T.zeros(Array(batch) + shape, dtype: dtype)
+        T.zeros(Array(batch) + shape, dtype: dtype, device: device)
       end
 
       def one(batch = [])
-        T.ones(Array(batch) + shape, dtype: dtype)
+        T.ones(Array(batch) + shape, dtype: dtype, device: device)
       end
 
       # Zamienia wartość Ruby na tensor zgodny z opisem.
       def encode(value)
-        tensor = Ops.as_tensor(value, dtype: dtype)
+        tensor = Ops.as_tensor(value, dtype: dtype, device: device)
         tensor = tensor.reshape(shape) if tensor.numel == shape.inject(1, :*)
         return tensor if include?(tensor)
 
@@ -48,6 +49,11 @@ module RbTorchRLAI
       # Ten sam opis z wymiarami wsadu dodanymi z lewej strony.
       def expand(batch)
         dup.tap { |spec| spec.send(:prepend_shape, Array(batch)) }
+      end
+
+      # Ta sama specyfikacja dla tensorów na podanym urządzeniu.
+      def to(target)
+        target == device ? self : dup.tap { |spec| spec.send(:move, target) }
       end
 
       def ==(other)
@@ -67,6 +73,10 @@ module RbTorchRLAI
 
       def prepend_shape(batch)
         @shape = (batch + shape).freeze
+      end
+
+      def move(target)
+        @device = target
       end
 
       def valid_values?(_tensor) = true

@@ -15,7 +15,7 @@ module RbTorchRLAI
       private
 
       def write(dict, outputs)
-        super(dict, spec ? [spec.project(outputs.first), *outputs.drop(1)] : outputs)
+        super(dict, spec ? [spec.to(outputs.first.device).project(outputs.first), *outputs.drop(1)] : outputs)
       end
     end
 
@@ -167,7 +167,9 @@ module RbTorchRLAI
 
       # Wartości oczekiwane akcji, z maską.
       def expected(dict)
-        values = (dict.get(:action_value).exp * support.unsqueeze(-1)).sum([-2])
+        probabilities = dict.get(:action_value).exp
+        @support = Ops.on(support, probabilities)
+        values = (probabilities * support.unsqueeze(-1)).sum([-2])
         action_mask_key ? values.masked_fill(~dict.get(action_mask_key), -Float::INFINITY) : values
       end
     end

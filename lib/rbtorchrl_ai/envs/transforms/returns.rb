@@ -34,7 +34,7 @@ module RbTorchRLAI
       end
 
       def reset(_dict, fresh)
-        fresh.set(@target, T.full(parent.batch_size + [1], @target_return))
+        fresh.set(@target, T.full(parent.batch_size + [1], @target_return, device: device))
       end
 
       def step(dict, following)

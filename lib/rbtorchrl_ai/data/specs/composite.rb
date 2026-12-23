@@ -89,6 +89,11 @@ module RbTorchRLAI
       end
 
       # Kopia struktury ze współdzielonymi opisami.
+      # Specyfikacje dla tensorów na podanym urządzeniu.
+      def to(target)
+        Composite.new(@specs.transform_values { |spec| spec.to(target) }, shape: shape)
+      end
+
       def clone
         Composite.new(@specs.transform_values { |spec| spec.is_a?(Composite) ? spec.clone : spec }, shape: shape)
       end

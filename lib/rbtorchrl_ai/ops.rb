@@ -8,11 +8,24 @@ module RbTorchRLAI
     module_function
 
     # Zamienia wartość Ruby na tensor: Float daje float32, Integer int64, true i false bool.
-    def as_tensor(value, dtype: nil)
-      return dtype ? value.to(dtype) : value if value.is_a?(T::Tensor)
+    # device: urządzenie nowego tensora, a dla gotowego tensora urządzenie docelowe.
+    def as_tensor(value, dtype: nil, device: nil)
+      return T.tensor(value, dtype: dtype || infer_dtype(value), device: device) unless value.is_a?(T::Tensor)
 
-      T.tensor(value, dtype: dtype || infer_dtype(value))
+      value = value.to(dtype) if dtype
+      device ? move(value, device) : value
     end
+
+    # Tensor na podanym urządzeniu. Bez zmiany urządzenia zwraca ten sam obiekt.
+    def move(tensor, device)
+      tensor.device == device ? tensor : tensor.to(device: device)
+    end
+
+    # Tensor na urządzeniu tensora other.
+    def on(tensor, other) = move(tensor, other.device)
+
+    # Czy urządzenie jest kartą graficzną NVIDIA?
+    def cuda?(device) = device.to_s.start_with?('cuda')
 
     # Ziarno z globalnego generatora LibTorch, dzięki czemu RbTorchAI.manual_seed ustala cały przebieg.
     def random_seed
@@ -20,8 +33,8 @@ module RbTorchRLAI
     end
 
     # Globalny generator LibTorch, którego ziarno ustala RbTorchAI.manual_seed.
-    def default_generator
-      T.global_context.default_generator('cpu')
+    def default_generator(device = 'cpu')
+      T.global_context.default_generator(device)
     end
 
     # Stan obiektu Random jako tensor bajtów.
@@ -89,7 +102,7 @@ module RbTorchRLAI
 
     # Zapisuje wartość pod indeksem pierwszego wymiaru.
     def index_set(tensor, idx, value)
-      value = value.to(tensor.dtype)
+      value = move(value.to(tensor.dtype), tensor.device)
       return index(tensor, idx).copy_(value) if idx.is_a?(Integer) || idx.is_a?(Range)
 
       idx = index_tensor(idx) if idx.is_a?(Array)

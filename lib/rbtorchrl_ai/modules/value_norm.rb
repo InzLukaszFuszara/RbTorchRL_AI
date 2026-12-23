@@ -12,8 +12,15 @@ module RbTorchRLAI
         @state = {}
       end
 
-      def normalize(target) = (target - mean) / scale
-      def denormalize(value) = (value * scale) + mean
+      def normalize(target)
+        follow(target)
+        (target - mean) / scale
+      end
+
+      def denormalize(value)
+        follow(value)
+        (value * scale) + mean
+      end
 
       # Uwzględnia nowe cele o kształcie [*wsad, *shape].
       def update(target)
@@ -21,6 +28,7 @@ module RbTorchRLAI
           raise ArgumentError, "Expected targets ending with #{@shape.inspect}, got #{target.sizes.inspect}"
         end
 
+        follow(target)
         T::NoGradGuard.new { accumulate(target.detach.reshape([-1, *@shape])) }
         self
       end
@@ -35,6 +43,13 @@ module RbTorchRLAI
       def load_state_dict(state)
         @state = @state.to_h { |key, _| [key, state.get(key).clone] }
         self
+      end
+
+      private
+
+      # Statystyki są na urządzeniu danych.
+      def follow(tensor)
+        @state = @state.transform_values { |value| Ops.on(value, tensor) }
       end
     end
 
@@ -54,7 +69,7 @@ module RbTorchRLAI
       def variance = (@state[:mean_square] / weight) - mean.square
 
       def accumulate(rows)
-        fresh = { mean: rows.mean([0]), mean_square: rows.square.mean([0]), weight: T.ones([]) }
+        fresh = { mean: rows.mean([0]), mean_square: rows.square.mean([0]), weight: T.ones([], device: rows.device) }
         @state = @state.to_h { |key, value| [key, (value * @beta) + (fresh[key] * (1 - @beta))] }
       end
     end
@@ -101,13 +116,13 @@ module RbTorchRLAI
 
       def low = @state[:low]
       def high = @state[:high]
-      def mean = @center ? low : T.zeros(@shape)
+      def mean = @center ? low : T.zeros_like(low)
       def scale = (high - low).clamp_min(@min_scale)
 
       private
 
       def accumulate(rows)
-        fresh = T.quantile(rows, @quantiles.to(rows.dtype), 0).unbind(0)
+        fresh = T.quantile(rows, Ops.on(@quantiles, rows).to(rows.dtype), 0).unbind(0)
         @state = { low: low.lerp(fresh.first, @rate), high: high.lerp(fresh.last, @rate) }
       end
     end

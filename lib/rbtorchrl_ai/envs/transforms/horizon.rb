@@ -17,7 +17,7 @@ module RbTorchRLAI
 
       def reset(dict, fresh)
         numbers = Envs.reset_flags(dict, parent.batch_size).map { |flag| flag ? (@count += 1) - 1 : 0 }
-        fresh.set(@target, T.tensor(numbers, dtype: :int64).reshape(parent.batch_size + [1]))
+        fresh.set(@target, T.tensor(numbers, dtype: :int64, device: device).reshape(parent.batch_size + [1]))
       end
 
       def step(dict, following) = following.set(@target, dict.get(@target))
@@ -61,7 +61,7 @@ module RbTorchRLAI
       end
 
       def step(_dict, following)
-        limits = T.tensor(@horizons, dtype: :int64).reshape(parent.batch_size + [1])
+        limits = T.tensor(@horizons, dtype: :int64, device: device).reshape(parent.batch_size + [1])
         truncated = following.get(@step_count_key) >= limits
         following.set(:truncated, following.get(:truncated) | truncated)
         following.set(:done, following.get(:done) | truncated)
@@ -161,7 +161,7 @@ module RbTorchRLAI
       def call(dict) = dict
 
       def reset(_dict, fresh)
-        fresh.set(@eol_key, T.zeros(parent.batch_size + [1], dtype: :bool)).set(@lives_key, lives)
+        fresh.set(@eol_key, T.zeros(parent.batch_size + [1], dtype: :bool, device: device)).set(@lives_key, lives)
       end
 
       def step(dict, following)
@@ -179,7 +179,7 @@ module RbTorchRLAI
       private
 
       def lives
-        Ops.as_tensor(@lives.call(parent.base_env), dtype: :int64).reshape(parent.batch_size)
+        Ops.as_tensor(@lives.call(parent.base_env), dtype: :int64, device: device).reshape(parent.batch_size)
       end
     end
   end

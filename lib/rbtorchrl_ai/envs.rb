@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative 'envs/utils'
+require_relative 'envs/placement'
 require_relative 'envs/env_base'
 require_relative 'envs/drawing'
 require_relative 'envs/transform'

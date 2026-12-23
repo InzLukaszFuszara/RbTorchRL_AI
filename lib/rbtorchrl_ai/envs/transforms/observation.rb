@@ -35,6 +35,7 @@ module RbTorchRLAI
       def apply_transform(tensor)
         raise 'ObservationNorm has no statistics: pass loc and scale or call init_stats' unless loc
 
+        @loc, @scale = [loc, scale].map { |value| Ops.on(value, tensor) }
         @standard_normal ? (tensor - loc) / scale : (tensor * scale) + loc
       end
 

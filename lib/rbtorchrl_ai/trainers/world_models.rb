@@ -36,15 +36,16 @@ module RbTorchRLAI
                         replay_ratio: 32, buffer_size: 2 * total_frames, learning_rate: 4e-5, warmup_steps: 1000,
                         horizon: 333.0, imagination_horizon: 15, entropy_bonus: 3e-4, tau: 0.02,
                         learning_starts: frames_per_batch, model_options: {}, actor_options: {}, value_options: {},
-                        **options)
+                        device: nil, **options)
+        agent.to(device) if device
         check_length(frames_per_batch / env.batch_size.inject(1, :*), slice_len)
         loss = build_loss(agent, horizon, model_options,
                           { imagination_horizon: imagination_horizon, entropy_bonus: entropy_bonus, **actor_options },
                           value_options)
         collector = Collectors::Collector.new(agent.prepare_env(env), agent.policy,
                                               frames_per_batch: frames_per_batch, total_frames: total_frames,
-                                              init_random_frames: learning_starts)
-        new(collector: collector, loss: loss, learning_starts: learning_starts,
+                                              init_random_frames: learning_starts, policy_device: device)
+        new(collector: collector, loss: loss, learning_starts: learning_starts, device: device,
             optimizer: DreamerV3Optimizer.new(loss.parameters, lr: learning_rate, warmup_steps: warmup_steps),
             target_updater: Objectives::SoftUpdate.new(loss, tau: tau),
             **replay(collector, buffer_size: buffer_size, batch_size: batch_size, slice_len: slice_len,
@@ -87,7 +88,7 @@ module RbTorchRLAI
       def update(sample)
         sample = sequences(sample)
         { state: agent.state_dim, belief: agent.belief_dim }.each do |key, size|
-          sample.set(key, T.zeros(sample.batch_size + [size]))
+          sample.set(key, T.zeros(sample.batch_size + [size], device: sample.device))
         end
         super
       end
@@ -105,14 +106,15 @@ module RbTorchRLAI
       # loss_options trafiają do TdMpc2Loss.
       def self.from_env(env, planner:, total_frames:, frames_per_batch: 256, batch_size: 256, utd_ratio: 1.0,
                         buffer_size: total_frames, learning_rate: 3e-4, encoder_lr_scale: 0.3, tau: 0.01,
-                        learning_starts: 1000, loss_options: {}, **options)
+                        learning_starts: 1000, loss_options: {}, device: nil, **options)
+        Modules.place(device, planner)
         horizon = planner.horizon
         loss = Objectives::TdMpc2Loss.new(planner.world_model, planner.policy_prior, planner.q_ensemble,
                                           horizon: horizon, discount: planner.discount, **loss_options)
         collector = Collectors::Collector.new(planner.prepare_env(env), planner,
                                               frames_per_batch: frames_per_batch, total_frames: total_frames,
-                                              init_random_frames: learning_starts)
-        new(collector: collector, loss: loss, learning_starts: learning_starts, clip_grad_norm: 20.0,
+                                              init_random_frames: learning_starts, policy_device: device)
+        new(collector: collector, loss: loss, learning_starts: learning_starts, clip_grad_norm: 20.0, device: device,
             optimizer: optimizers(planner, loss, learning_rate, encoder_lr_scale),
             target_updater: Objectives::SoftUpdate.new(loss, tau: tau),
             **replay(collector, buffer_size: buffer_size, batch_size: batch_size, slice_len: horizon,

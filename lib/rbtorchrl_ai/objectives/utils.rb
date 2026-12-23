@@ -66,7 +66,7 @@ module RbTorchRLAI
 
     # Wagi kolejnych kroków 1, gamma, gamma^2... Czas jest przedostatnim wymiarem.
     def discounts(tensor, gamma)
-      T.pow(gamma, T.arange(tensor.size(-2)).to(tensor.dtype)).unsqueeze(-1)
+      T.pow(gamma, T.arange(tensor.size(-2), device: tensor.device).to(tensor.dtype)).unsqueeze(-1)
     end
 
     # Ogranicza zmianę wartości stanu do clip_value i wybiera gorszą ze strat. Zwraca też udział obcięć.

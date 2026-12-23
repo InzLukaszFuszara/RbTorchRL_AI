@@ -45,6 +45,7 @@ module RbTorchRLAI
       # Generator jest zapisywany przed resztą, a wczytywany po niej, bo tworzenie stanu może losować.
       def state
         result = TensorDict.new({ generator: Ops.default_generator.get_state })
+        generators.each { |name, generator| result.set(name, generator.get_state) }
         parts.each { |name, part| result.set(name, part.state_dict) }
         result
       end
@@ -52,6 +53,13 @@ module RbTorchRLAI
       def load_state(state)
         parts.each { |name, part| part.load_state_dict(state.get(name)) if state.key?(name) }
         Ops.default_generator.set_state(state.get(:generator))
+        generators.each { |name, generator| generator.set_state(state.get(name)) if state.key?(name) }
+      end
+
+      # Generatory kart graficznych, na których są wagi albo środowiska.
+      def generators
+        devices = [@trainer.device, @trainer.loss.device].compact.uniq.select { |device| Ops.cuda?(device) }
+        devices.to_h { |device| [:"generator_#{device.tr(':', '_')}", Ops.default_generator(device)] }
       end
 
       # Składniki o stanie, każdy pod stałą nazwą.

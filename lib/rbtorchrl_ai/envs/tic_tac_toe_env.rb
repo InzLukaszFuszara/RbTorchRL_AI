@@ -25,9 +25,9 @@ module RbTorchRLAI
       def action_mask_key = :mask
 
       def reset_env(_dict)
-        TensorDict.new({ board: T.full(batch_size + [3, 3], -1, dtype: :int64),
-                         turn: T.zeros(batch_size + [1], dtype: :int64),
-                         mask: T.ones(batch_size + [9], dtype: :bool) }, batch_size)
+        TensorDict.new({ board: T.full(batch_size + [3, 3], -1, dtype: :int64, device: device),
+                         turn: T.zeros(batch_size + [1], dtype: :int64, device: device),
+                         mask: T.ones(batch_size + [9], dtype: :bool, device: device) }, batch_size)
       end
 
       def step_env(dict)
@@ -57,7 +57,7 @@ module RbTorchRLAI
 
       # Czy gracz wykonujący ruch zajął całą linię?
       def line?(fields)
-        lines = fields.index_select(-1, T.tensor(LINES.flatten)).reshape(batch_size + [8, 3])
+        lines = fields.index_select(-1, T.tensor(LINES.flatten, device: device)).reshape(batch_size + [8, 3])
         lines.eq(1).all(-1).any(-1, true)
       end
     end

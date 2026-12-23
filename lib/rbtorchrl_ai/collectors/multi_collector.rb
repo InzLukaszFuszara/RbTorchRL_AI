@@ -98,11 +98,19 @@ module RbTorchRLAI
 
       def start(count, factory, options)
         base = Ops.random_seed
+        policy = local_policy
         Array.new(count) do |index|
           Workers::WorkerProcess.new(seed: base + index) do
             CollectorWorker.new(Collector.new(factory.call(index), policy, **options))
           end
         end
+      end
+
+      # CUDA nie działa w procesach utworzonych przez fork, więc kolektory w procesach używają kopii na procesorze.
+      def local_policy
+        return policy unless policy.respond_to?(:networks) && Ops.cuda?(Modules.device_of(policy))
+
+        Modules.deep_copy(policy).to('cpu')
       end
 
       def request(worker)

@@ -36,7 +36,7 @@ module RbTorchRLAI
       def flow_loss(dict)
         action = dict.get(tensor_keys[:action])
         noise = T.randn_like(action)
-        time = T.rand(action.sizes[0...-1] + [1])
+        time = T.rand(action.sizes[0...-1] + [1], device: action.device)
         mixed = (noise * (1 - time)) + (action * time)
         velocity = flow_policy.network.velocity(observation(flow_policy, dict), mixed, time)
         reduce((velocity - (action - noise)).square.mean([-1]), dict)
