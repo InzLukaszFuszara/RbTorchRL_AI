@@ -1,0 +1,146 @@
+id: custom-environment
+level: intermediate
+seconds: 15
+title: { pl: Własna gra, en: Your own game }
+summary:
+  pl: Napisz środowisko z planszą i skarbem, sprawdź je i naucz agenta najkrótszej drogi.
+  en: Write an environment with a board and a treasure, check it and teach an agent the shortest way.
+steps:
+  - title: { pl: Zasady gry, en: The rules of the game }
+    text:
+      pl: |
+        Na planszy 5 × 5 agent i skarb zaczynają na losowych polach. Agent porusza się w górę, w dół, w lewo i w prawo. Za
+        znalezienie skarbu dostaje 1, a za każdy inny krok -0,05, żeby się nie ociągał.
+
+        Podklasa `EnvBase` opisuje obserwacje i akcje w `make_specs`. Pozycje są wpisami słownika, a nie zmiennymi obiektu,
+        więc jeden obiekt prowadzi dowolnie wiele gier. Metody `reset_env` i `step_env` dopisujemy w następnym kroku.
+      en: |
+        On a 5 × 5 board the agent and the treasure start on random squares. The agent moves up, down, left and right.
+        It gets 1 for finding the treasure and -0.05 for any other step, so that it does not dawdle.
+
+        A subclass of `EnvBase` describes observations and actions in `make_specs`. The positions are dictionary entries
+        rather than object variables, so one object can run any number of games. We add the `reset_env` and `step_env` methods
+        in the next step.
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      T = RbTorchAI
+      T.manual_seed(0)
+
+      class TreasureEnv < RL::Envs::EnvBase
+        SIZE = 5
+        MOVES = [[-1, 0], [1, 0], [0, -1], [0, 1]].freeze
+
+        def initialize(batch_size: [], seed: nil)
+          super
+          make_specs
+        end
+
+        private
+
+        def make_specs
+          place = RL::Data::Bounded.new(low: 0, high: SIZE - 1, shape: batch_size + [2], dtype: :int64)
+          view = RL::Data::Unbounded.new(shape: batch_size + [4])
+          self.observation_spec = RL::Data::Composite.new({ agent: place, treasure: place, observation: view },
+                                                          shape: batch_size)
+          self.action_spec = RL::Data::Categorical.new(MOVES.size, shape: batch_size)
+        end
+      end
+
+      p TreasureEnv.new(batch_size: [3]).action_spec.n
+    output: |
+      4
+  - title: { pl: Początek i ruch, en: The start and a move }
+    text:
+      pl: |
+        `reset_env` losuje pola, a `step_env` przesuwa agenta i zwraca nową obserwację, nagrodę i znacznik `:terminated`. Oba
+        wpisy mają na końcu wymiar 1. Liczby losowe daje `uniform_numbers`, które korzysta z ziarna środowiska.
+
+        Obserwacja to położenie agenta i wektor do skarbu, podzielone przez rozmiar planszy. Ruby pozwala dopisać metody do
+        istniejącej klasy, więc nie musisz zmieniać poprzedniego kodu.
+      en: |
+        `reset_env` draws the squares, and `step_env` moves the agent and returns the new observation, the reward and the
+        `:terminated` flag. Both of these entries have a dimension of 1 at the end. Random numbers come from
+        `uniform_numbers`, which uses the seed of the environment.
+
+        The observation is the position of the agent and the vector to the treasure, divided by the board size. Ruby lets you
+        add methods to an existing class, so you do not have to change the earlier code.
+    code: |
+      class TreasureEnv
+        def reset_env(_dict)
+          squares = (uniform_numbers(batch_size + [4]) * SIZE).floor.to(:int64)
+          observe(*squares.split(2, -1))
+        end
+
+        def step_env(dict)
+          move = T.tensor(MOVES).index_select(0, dict[:action].reshape([-1])).reshape(batch_size + [2])
+          agent = (dict[:agent] + move).clamp(0, SIZE - 1)
+          found = agent.eq(dict[:treasure]).all(-1, true)
+          observe(agent, dict[:treasure]).set(:reward, T.where(found, 1.0, -0.05)).set(:terminated, found)
+        end
+
+        private
+
+        def observe(agent, treasure)
+          view = T.cat([agent, treasure - agent], -1).to(:float32) / SIZE
+          RL::TensorDict.new({ agent: agent, treasure: treasure, observation: view }, batch_size)
+        end
+      end
+
+      env = TreasureEnv.new(batch_size: [3], seed: 0)
+      p env.rand_step[:next, :reward].sizes
+    output: |
+      [3, 1]
+  - title: { pl: Sprawdź środowisko, en: Check the environment }
+    text:
+      pl: |
+        `check_env_specs` rozgrywa kilka kroków i porównuje każdy wpis ze specyfikacją: kształt, typ i zakres. Uruchamiaj to
+        sprawdzenie po każdej zmianie zasad, bo pomyłka w środowisku wygląda później jak problem z uczeniem.
+      en: |
+        `check_env_specs` plays a few steps and compares every entry with its spec: shape, type and range. Run this check after
+        every change of the rules, because a mistake in the environment later looks like a problem with training.
+    code: |
+      p RL::Envs.check_env_specs(env)
+    output: |
+      true
+  - title: { pl: Naucz agenta, en: Teach the agent }
+    text:
+      pl: |
+        Gotowy trener działa z Twoją grą tak samo jak z wbudowanymi. Limit 20 kroków kończy gry, w których agent błądzi.
+      en: |
+        The ready-made trainer works with your game just as it does with the built-in ones. A limit of 20 steps ends games in
+        which the agent is lost.
+    code: |
+      def limited(env)
+        RL::Envs::TransformedEnv.new(env, RL::Envs::StepCounter.new(max_steps: 20))
+      end
+
+      network = RL::Modules::MLP.new(in_features: 4, out_features: 4, num_cells: [64, 64], activation: :relu)
+      trainer = RL::Trainers::DQNTrainer.from_env(limited(TreasureEnv.new(batch_size: [16], seed: 0)),
+                                                  network: network, total_frames: 16_000, learning_rate: 1e-3,
+                                                  gamma: 0.9, tau: 0.01)
+      trainer.train
+      test_env = limited(TreasureEnv.new(batch_size: [200], seed: 1))
+      games = test_env.rollout(20, policy: trainer.actor, break_when_any_done: false)
+      found = games[:next, :terminated].squeeze(-1).any(1).to(:int64).sum.item
+      puts "treasures found ≈ #{found} / 200"
+      p found > 180
+    output: |
+      treasures found ≈ 200 / 200
+      true
+exercise:
+  text:
+    pl: |
+      Rozegraj jedną grę: agent zaczyna na polu (0, 0), a skarb leży na (4, 4). Początkowy słownik zrób metodą `observe`
+      (jest prywatna, więc użyj `send`) i przekaż do `rollout` jako `tensordict:`. Najkrótsza droga ma 8 kroków.
+    en: |
+      Play one game in which the agent starts at (0, 0) and the treasure lies at (4, 4). Create the starting dictionary with
+      the `observe` method (it is private, so use `send`) and pass it to `rollout` as `tensordict:`. The shortest way takes
+      8 steps.
+  code: |
+    single = TreasureEnv.new
+    start = single.send(:observe, T.tensor([0, 0]), T.tensor([4, 4]))
+    p single.rollout(20, policy: trainer.actor, tensordict: start).size
+  output: |
+    8

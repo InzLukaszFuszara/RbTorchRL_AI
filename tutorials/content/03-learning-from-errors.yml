@@ -1,0 +1,81 @@
+id: learning-from-errors
+level: basic
+title: { pl: Jak uczy się sieć, en: How a network learns }
+summary:
+  pl: Policz gradient, a potem naucz małą sieć przewidywać kształt funkcji.
+  en: Compute a gradient, then teach a small network to predict the shape of a function.
+steps:
+  - title: { pl: Gradient, en: The gradient }
+    text:
+      pl: |
+        Gradient mówi, jak zmieni się wynik, gdy trochę zmienimy wejście. Tensor z `requires_grad: true` zapamiętuje
+        działania, a `backward` liczy pochodną. Dla x² wynosi ona 2x, czyli 6 dla x = 3.
+      en: |
+        The gradient tells how the result changes when we change the input a little. A tensor with `requires_grad: true`
+        remembers operations, and `backward` computes the derivative. For x² it is 2x, that is 6 at x = 3.
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      T = RbTorchAI
+
+      x = T.tensor(3.0, requires_grad: true)
+      (x * x).backward
+      p x.grad.item
+    output: |
+      6.0
+  - title: { pl: Sieć neuronowa, en: A neural network }
+    text:
+      pl: |
+        `MLP` to sieć z warstwami ukrytymi o podanych rozmiarach. Zwraca po jednym wyniku na każdy wiersz wejścia. Ma wiele
+        wag, a dla każdej policzymy gradient. `manual_seed` ustala początkowe wagi, żeby wynik był powtarzalny.
+      en: |
+        `MLP` is a network with hidden layers of the given sizes. It returns one result for each input row. It has many
+        weights and we will compute a gradient for each of them. `manual_seed` fixes the initial weights so that the
+        result is repeatable.
+    code: |
+      T.manual_seed(0)
+      network = RL::Modules::MLP.new(in_features: 1, out_features: 1, num_cells: [32, 32])
+      inputs = T.linspace(-3, 3, 64).unsqueeze(-1)
+      targets = inputs.sin
+      p network.forward(inputs).sizes
+      p network.parameters.sum(&:numel)
+    output: |
+      [64, 1]
+      1153
+  - title: { pl: Zmniejszaj błąd, en: Reduce the error }
+    text:
+      pl: |
+        Strata to średni kwadrat błędu. Pętla powtarza trzy czynności: wyzeruj stare gradienty, policz nowe i popraw wagi.
+        Tak samo uczą się wszystkie sieci w dalszych tutorialach, zmienia się tylko strata.
+      en: |
+        The loss is the mean squared error. The loop repeats three actions: clear the old gradients, compute new ones and
+        adjust the weights. All networks in later tutorials learn the same way, only the loss changes.
+    code: |
+      optimizer = T::Optim::Adam.new(network.parameters, lr: 0.01)
+      error = -> { (network.forward(inputs) - targets).square.mean }
+      before = error.call.item
+      300.times do
+        optimizer.zero_grad
+        error.call.backward
+        optimizer.step
+      end
+      after = error.call.item
+      p before > 0.1
+      p after < 0.001
+    output: |
+      true
+      true
+exercise:
+  text:
+    pl: |
+      Sprawdź sieć w punkcie, którego nie było w danych: dla x = 1 powinna zwrócić około sin(1) = 0,84.
+      Wypisz, czy błąd jest mniejszy niż 0,1.
+    en: |
+      Check the network at a point that was not in the data: for x = 1 it should return about sin(1) = 0.84.
+      Print whether the error is smaller than 0.1.
+  code: |
+    prediction = network.forward(T.tensor([[1.0]])).item
+    p (prediction - Math.sin(1)).abs < 0.1
+  output: |
+    true

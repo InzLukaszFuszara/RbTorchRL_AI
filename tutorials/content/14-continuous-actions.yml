@@ -1,0 +1,110 @@
+id: continuous-actions
+level: basic
+title: { pl: Akcje ciągłe, en: Continuous actions }
+summary:
+  pl: Zbuduj aktora, który losuje moment siły dla wahadła i nigdy nie przekracza limitu.
+  en: Build an actor that draws a torque for the pendulum and never exceeds the limit.
+steps:
+  - title: { pl: Średnia i odchylenie, en: Mean and deviation }
+    text:
+      pl: |
+        Gdy akcja jest liczbą, a nie wyborem z listy, sieć podaje dwie wartości: środek rozkładu normalnego `loc` i jego
+        szerokość `scale`. `NormalParamExtractor` dzieli wynik sieci na pół i pilnuje, żeby `scale` było dodatnie.
+      en: |
+        When the action is a number rather than a choice from a list, the network gives two values: the center of a normal
+        distribution, `loc`, and its width, `scale`. `NormalParamExtractor` splits the network result in half and makes sure
+        that `scale` is positive.
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      T = RbTorchAI
+      T.manual_seed(0)
+
+      env = RL::Envs::PendulumEnv.new(batch_size: [16], seed: 0)
+      network = RL::Modules::Sequential.new(RL::Modules::MLP.new(in_features: 3, out_features: 2, num_cells: [64]),
+                                            RL::Modules::NormalParamExtractor.new)
+      loc, scale = network.forward(env.reset[:observation])
+      p loc.sizes
+      p scale.min.item.positive?
+    output: |
+      [16, 1]
+      true
+  - title: { pl: Rozkład z granicami, en: A distribution with limits }
+    text:
+      pl: |
+        Rozkład normalny może wylosować dowolnie dużą liczbę, a silnik ma limit od -2 do 2. `TanhNormal` ściska próbki do
+        podanego przedziału, więc każda akcja jest dozwolona.
+      en: |
+        A normal distribution can draw an arbitrarily large number, while the motor is limited to between -2 and 2.
+        `TanhNormal` squeezes samples into the given range, so every action is allowed.
+    code: |
+      parameters = RL::Modules::TensorDictModule.new(network, in_keys: [:observation], out_keys: %i[loc scale])
+      actor = RL::Modules::ProbabilisticActor.new(
+        parameters, in_keys: %i[loc scale], distribution_class: RL::Modules::Distributions::TanhNormal,
+                    distribution_options: { low: -2.0, high: 2.0 }
+      )
+      data = env.rollout(100, policy: actor)
+      p data[:action].sizes
+      p env.action_spec.include?(data[:action].select(1, 0))
+      p data[:action].abs.max.item <= 2.0
+    output: |
+      [16, 100, 1]
+      true
+      true
+  - title: { pl: Aktor bez losowania, en: An actor without drawing }
+    text:
+      pl: |
+        Metody takie jak DDPG i TD3 używają aktora, który podaje jedną akcję. `Actor` to sieć zapisująca wynik w `:action`.
+        Żeby mimo to próbował nowych rzeczy, dokładamy za nim szum: `AdditiveGaussianModule`.
+      en: |
+        Methods such as DDPG and TD3 use an actor that gives a single action. `Actor` is a network that stores its result in
+        `:action`. To make it try new things anyway, we put noise after it: `AdditiveGaussianModule`.
+    code: |
+      plain = RL::Modules::Actor.new(RL::Modules::MLP.new(in_features: 3, out_features: 1, num_cells: [64]))
+      noise = RL::Modules::AdditiveGaussianModule.new(spec: env.action_spec, sigma_init: 0.5, sigma_end: 0.1,
+                                                      annealing_num_steps: 1000)
+      noisy = RL::Modules::TensorDictSequential.new(plain, noise)
+      state = env.reset
+      clean = plain.call(state.clone)[:action]
+      p T.equal(clean, plain.call(state.clone)[:action])
+      p T.equal(clean, noisy.call(state.clone)[:action])
+    output: |
+      true
+      false
+  - title: { pl: Coraz mniej szumu, en: Less and less noise }
+    text:
+      pl: |
+        Na początku uczenia warto próbować dużo, a pod koniec mało. Metoda `step` przesuwa harmonogram o podaną liczbę kroków:
+        po 1000 krokach odchylenie spada z 0,5 do 0,1. Przy ocenie szum znika sam.
+      en: |
+        Early in training it pays to try a lot, and near the end only a little. The `step` method advances the schedule by the
+        given number of steps: after 1000 steps the deviation drops from 0.5 to 0.1. During evaluation the noise goes away by
+        itself.
+    code: |
+      p noise.schedule.value
+      noise.step(500)
+      p noise.schedule.value.round(2)
+      noise.step(500)
+      p noise.schedule.value.round(2)
+      quiet = RL::Modules.with_exploration_type(:deterministic) { noisy.call(state.clone)[:action] }
+      p T.equal(clean, quiet)
+    output: |
+      0.5
+      0.3
+      0.1
+      true
+exercise:
+  text:
+    pl: |
+      Utwórz `TanhNormal` o `loc` 100, `scale` 1 i granicach od 0 do 5 (parametry jako tensory `[100.0]` i `[1.0]`).
+      Wypisz próbkę zaokrągloną do jednego miejsca. Dlaczego nie jest bliska 100?
+    en: |
+      Create a `TanhNormal` with `loc` 100, `scale` 1 and limits from 0 to 5 (the parameters as tensors `[100.0]` and
+      `[1.0]`). Print a sample rounded to one decimal place. Why is it not close to 100?
+  code: |
+    squeezed = RL::Modules::Distributions::TanhNormal.new(loc: T.tensor([100.0]), scale: T.tensor([1.0]),
+                                                          low: 0.0, high: 5.0)
+    p squeezed.sample.item.round(1)
+  output: |
+    5.0

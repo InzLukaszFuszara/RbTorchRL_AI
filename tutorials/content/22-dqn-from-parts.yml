@@ -1,0 +1,151 @@
+id: dqn-from-parts
+level: intermediate
+seconds: 35
+title: { pl: DQN z części, en: DQN from parts }
+summary:
+  pl: Poznaj sieć docelową, cel wielokrokowy i bufor priorytetowy, które ukrywa gotowy trener.
+  en: Meet the target network, multi-step targets and the prioritized buffer that the ready-made trainer hides.
+steps:
+  - title: { pl: Polityka z eksploracją, en: A policy with exploration }
+    text:
+      pl: |
+        Sieć uczy się wartości akcji, a do zbierania danych dokładamy losowe ruchy. Epsilon maleje przez pierwsze 5000 kroków.
+      en: |
+        The network learns action values, and we add random moves for collecting data. Epsilon goes down during the first 5000
+        steps.
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      T = RbTorchAI
+      T.manual_seed(0)
+      GAMMA = 0.98
+      FRAMES = 20_000
+
+      def make_env(count, seed)
+        RL::Envs::TransformedEnv.new(RL::Envs::CartPoleEnv.new(batch_size: [count], seed: seed),
+                                     RL::Envs::StepCounter.new(max_steps: 500))
+      end
+
+      env = make_env(4, 0)
+      network = RL::Modules::MLP.new(in_features: 4, out_features: 2, num_cells: [128, 128], activation: :relu)
+      actor = RL::Modules::QValueActor.new(network, spec: env.action_spec)
+      exploration = RL::Modules::EGreedyModule.new(spec: env.action_spec, eps_end: 0.05, annealing_num_steps: 5000)
+      policy = RL::Modules::TensorDictSequential.new(actor, exploration)
+      p policy.call(env.reset)[:action_value].sizes
+    output: |
+      [4, 2]
+  - title: { pl: Sieć docelowa, en: The target network }
+    text:
+      pl: |
+        Cel uczenia zawiera wartość następnego stanu, którą liczy ta sama sieć. To jak gonienie własnego ogona. Dlatego strata
+        trzyma drugą, wolniej zmieniającą się kopię: sieć docelową. `SoftUpdate` po każdym kroku przesuwa ją o pół procenta
+        w stronę uczonej. Z `double_dqn: true` akcję wybiera sieć uczona, a ocenia docelowa, co zapobiega zawyżaniu ocen.
+      en: |
+        The training target contains the value of the next state, computed by the very same network. That is like chasing your
+        own tail. So the loss keeps a second copy that changes more slowly: the target network. After each step `SoftUpdate`
+        moves it half a percent towards the trained one. With `double_dqn: true` the trained network picks the action and the
+        target network rates it, which prevents inflated values.
+    code: |
+      loss = RL::Objectives::DQNLoss.new(actor, double_dqn: true, loss_function: :smooth_l1)
+      loss.make_value_estimator(:td0, gamma: GAMMA)
+      updater = RL::Objectives::SoftUpdate.new(loss, tau: 0.005)
+      trained = loss.value_network.parameters.first
+      target = loss.target_network.parameters.first
+      p T.equal(trained, target)
+      p trained.requires_grad
+      p target.requires_grad
+    output: |
+      true
+      true
+      false
+  - title: { pl: Nagrody z trzech kroków, en: Rewards from three steps }
+    text:
+      pl: |
+        `MultiStep` zastępuje pojedynczą nagrodę sumą trzech kolejnych, więc informacja o porażce szybciej dociera do
+        wcześniejszych ruchów. Wpis `:steps_to_next_obs` mówi stracie, ile kroków dalej jest następna obserwacja.
+        Suma to 1 + 0,98 + 0,98² ≈ 2,94.
+      en: |
+        `MultiStep` replaces a single reward with the sum of three consecutive ones, so news of a failure reaches earlier moves
+        faster. The `:steps_to_next_obs` entry tells the loss how many steps ahead the next observation is. The sum is
+        1 + 0.98 + 0.98² ≈ 2.94.
+    code: |
+      collector = RL::Collectors::Collector.new(env, policy, frames_per_batch: 64, total_frames: FRAMES,
+                                                             postproc: RL::Data::MultiStep.new(gamma: GAMMA, n_steps: 3))
+      batch = collector.collect
+      p batch[:next, :reward][0][0].item.round(2)
+      p batch[:steps_to_next_obs][0][0].item
+    output: |
+      2.94
+      3
+  - title: { pl: Bufor priorytetowy, en: A prioritized buffer }
+    text:
+      pl: |
+        Najwięcej uczą kroki, w których sieć bardzo się pomyliła. `PrioritizedReplayBuffer` losuje je częściej. Strata zapisuje
+        błąd we wpisie `:td_error`, a `update_tensordict_priority` przekazuje go do bufora. Wpis `:priority_weight` osłabia
+        kroki losowane zbyt często, żeby nie zniekształcić uczenia.
+      en: |
+        The steps where the network was very wrong teach the most. `PrioritizedReplayBuffer` draws them more often. The loss
+        stores the error in the `:td_error` entry and `update_tensordict_priority` passes it to the buffer.
+        The `:priority_weight` entry weakens steps that are drawn too often, so that training is not distorted.
+    code: |
+      buffer = RL::Data::PrioritizedReplayBuffer.new(storage: RL::Data::LazyTensorStorage.new(FRAMES), batch_size: 64)
+      buffer.extend(batch.flatten)
+      optimizer = T::Optim::Adam.new(loss.parameters, lr: 5e-4)
+      learn = lambda do
+        sample = buffer.sample
+        optimizer.zero_grad
+        loss.total(loss.call(sample)).backward
+        T::Nn::Utils.clip_grad_norm_(loss.parameters, 10.0)
+        optimizer.step
+        updater.step
+        buffer.update_tensordict_priority(sample)
+        sample
+      end
+      sample = learn.call
+      p sample.key?(:td_error)
+      p sample.key?(:priority_weight)
+    output: |
+      true
+      true
+  - title: { pl: Pętla uczenia, en: The training loop }
+    text:
+      pl: |
+        Po każdej partii 64 kroków wykonujemy 16 poprawek sieci, gdy bufor ma już co najmniej 1000 kroków. DQN jest kapryśny:
+        wynik zależy od ziarna i potrafi chwilowo spaść, dlatego zachowujemy najlepsze wagi.
+      en: |
+        After each batch of 64 steps we make 16 updates of the network once the buffer has at least 1000 steps. DQN is moody:
+        the score depends on the seed and can drop for a while, so we keep the best weights.
+    code: |
+      evaluator = RL::Trainers::Evaluator.new(make_env(16, 1), actor, interval: 1, max_steps: 500)
+      best_score = 0
+      best_weights = nil
+      collector.each.with_index(1) do |data, round|
+        buffer.extend(data.flatten)
+        exploration.step(data.numel)
+        next if buffer.size < 1000
+
+        16.times { learn.call }
+        next unless (round % 40).zero?
+
+        score = evaluator.evaluate
+        best_score, best_weights = score, actor.state_dict if score > best_score
+      end
+      puts "best score ≈ #{best_score.round}"
+      p best_score > 150
+    output: |
+      best score ≈ 352
+      true
+exercise:
+  text:
+    pl: |
+      Wczytaj najlepsze wagi do `actor` i sprawdź w nowym środowisku (`make_env(16, 2)`), czy średni wynik nadal przekracza
+      100 punktów.
+    en: |
+      Load the best weights into `actor` and check in a new environment (`make_env(16, 2)`) whether the average score is still
+      above 100 points.
+  code: |
+    actor.load_state_dict(best_weights)
+    p RL::Trainers::Evaluator.new(make_env(16, 2), actor, interval: 1, max_steps: 500).evaluate > 100
+  output: |
+    true

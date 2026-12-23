@@ -10,6 +10,9 @@ Nie jest to cały TorchRL: [lista klas](docs/zgodnosc.md) podaje stan każdej z 
 
 ## Dokumentacja
 
+**[35 tutoriali po polsku i po angielsku](https://inzlukaszfuszara.github.io/RbTorchRL_AI/)** ([35 tutorials in Polish
+and English](https://inzlukaszfuszara.github.io/RbTorchRL_AI/#/en)): od pierwszej gry po agentów planujących ruchy.
+
 - [PPO krok po kroku](docs/tutorial-ppo.md)
 - [Własne środowisko](docs/tutorial-srodowisko.md)
 - [Własna funkcja straty](docs/tutorial-strata.md)
@@ -24,13 +27,13 @@ Opis wszystkich klas i metod tworzy polecenie `bundle exec rake rdoc` w katalogu
 
 Potrzebujesz Ruby 3.1 lub nowszego i LibTorch 2.15.0. Najpierw zainstaluj rbtorch_ai według
 [instrukcji dla Linuksa](https://github.com/InzLukaszFuszara/RbTorch_AI/blob/main/BUILDING_LINUX.md) albo
-[dla Windows](https://github.com/InzLukaszFuszara/RbTorch_AI/blob/main/BUILDING_WINDOWS.md). Gem nie jest jeszcze
-opublikowany na rubygems.org, więc zbuduj go z repozytorium:
+[dla Windows](https://github.com/InzLukaszFuszara/RbTorch_AI/blob/main/BUILDING_WINDOWS.md). Potem:
 
 ```sh
-gem build rbtorchrl_ai.gemspec
-gem install rbtorchrl_ai-1.0.0.gem
+gem install rbtorchrl_ai
 ```
+
+[Strona z tutorialami](https://inzlukaszfuszara.github.io/RbTorchRL_AI/#/pl/install) podaje wszystkie polecenia dla Linuksa.
 
 ## Pierwsze kroki
 

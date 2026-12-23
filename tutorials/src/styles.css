@@ -1,0 +1,91 @@
+:root {
+  --ruby: #b3122b;
+  --bs-link-color-rgb: 179, 18, 43;
+  --bs-link-hover-color-rgb: 130, 10, 30;
+  --code-keyword: #a3123a;
+  --code-string: #276738;
+  --code-number: #1c5a9c;
+  --code-class: #6d3fa0;
+}
+
+[data-bs-theme='dark'] {
+  --ruby: #ff7a8c;
+  --bs-link-color-rgb: 255, 122, 140;
+  --bs-link-hover-color-rgb: 255, 165, 177;
+  --code-keyword: #ff8fa3;
+  --code-string: #93d3a2;
+  --code-number: #8fc3f7;
+  --code-class: #cbaaf2;
+}
+
+.btn-outline-secondary {
+  --bs-btn-color: var(--bs-body-color);
+}
+
+.text-ruby {
+  color: var(--ruby);
+}
+
+.btn-ruby {
+  --bs-btn-color: #fff;
+  --bs-btn-bg: #b3122b;
+  --bs-btn-border-color: #b3122b;
+  --bs-btn-hover-color: #fff;
+  --bs-btn-hover-bg: #920e23;
+  --bs-btn-hover-border-color: #920e23;
+  --bs-btn-active-color: #fff;
+  --bs-btn-active-bg: #7d0b1d;
+}
+
+.reading {
+  max-width: 50rem;
+  margin-inline: auto;
+}
+
+.tutorial-number {
+  min-width: 1.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.code {
+  background: var(--bs-tertiary-bg);
+}
+
+.code .copy {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  background: var(--bs-body-bg);
+  color: var(--bs-body-color);
+}
+
+/* Miejsce na przycisk Kopiuj nad pierwszym wierszem na wąskich ekranach. */
+@media (max-width: 767px) {
+  .code pre {
+    padding-top: 3rem !important;
+  }
+}
+
+.hljs-keyword,
+.hljs-literal,
+.hljs-built_in {
+  color: var(--code-keyword);
+}
+
+.hljs-string,
+.hljs-symbol,
+.hljs-regexp {
+  color: var(--code-string);
+}
+
+.hljs-number {
+  color: var(--code-number);
+}
+
+.hljs-title.function_ {
+  color: var(--code-class);
+}
+
+.hljs-comment {
+  color: var(--bs-secondary-color);
+}

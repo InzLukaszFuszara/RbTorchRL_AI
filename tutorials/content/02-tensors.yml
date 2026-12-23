@@ -1,0 +1,95 @@
+id: tensors
+level: basic
+title: { pl: Tensory w pigułce, en: Tensors in a nutshell }
+summary:
+  pl: Poznaj działania na tensorach, z których korzystają wszystkie dalsze tutoriale.
+  en: Meet the tensor operations that all later tutorials rely on.
+steps:
+  - title: { pl: Utwórz tensor, en: Create a tensor }
+    text:
+      pl: |
+        Tensor to tablica liczb jednego typu o dowolnej liczbie wymiarów. Dostarcza je moduł `RbTorchAI` z gema
+        `rbtorch_ai`, który nazywamy krótko `T`. `sizes` podaje kształt, a `dtype` typ liczb.
+      en: |
+        A tensor is an array of numbers of one type with any number of dimensions. Tensors come from the `RbTorchAI`
+        module of the `rbtorch_ai` gem, which we call `T` for short. `sizes` gives the shape and `dtype` the number type.
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      T = RbTorchAI
+
+      rewards = T.tensor([[1.0, 0.0, 2.0], [0.0, 3.0, 1.0]])
+      p rewards.sizes
+      p rewards.dtype
+    output: |
+      [2, 3]
+      :float32
+  - title: { pl: Policz sumy, en: Compute sums }
+    text:
+      pl: |
+        Wyobraź sobie, że wiersze to gry, a kolumny to kolejne kroki. Wymiary do zsumowania podaje się w tablicy:
+        `sum([1])` sumuje kroki każdej gry. Bez argumentu `sum` dodaje wszystko, a `item` zamienia wynik na liczbę Ruby.
+      en: |
+        Imagine that rows are games and columns are consecutive steps. The dimensions to sum over are given as an array:
+        `sum([1])` adds up the steps of each game. Without an argument `sum` adds everything, and `item` turns the result
+        into a Ruby number.
+    code: |
+      puts rewards.sum([1])
+      p rewards.sum.item
+      p rewards.mean.item.round(2)
+    output: |2
+       3
+       4
+      [ CPUFloatType{2} ]
+      7.0
+      1.17
+  - title: { pl: Porównuj elementy, en: Compare elements }
+    text:
+      pl: |
+        Do porównań służą metody `eq`, `gt` i `lt`, bo `==` sprawdza tylko, czy to ten sam obiekt. Wynik to tensor `:bool`.
+        Suma po zamianie na liczby całkowite mówi, ile elementów spełnia warunek.
+      en: |
+        Use the `eq`, `gt` and `lt` methods for comparisons, because `==` only checks whether it is the same object.
+        The result is a `:bool` tensor. Its sum, after converting to integers, tells how many elements meet the condition.
+    code: |
+      positive = rewards.gt(0)
+      p positive.dtype
+      p positive.to(:int64).sum.item
+      p rewards.eq(0).any.item
+    output: |
+      :bool
+      4
+      true
+  - title: { pl: Zmień kształt, en: Change the shape }
+    text:
+      pl: |
+        `reshape` układa te same liczby inaczej, a -1 oznacza rozmiar do wyliczenia. `unsqueeze(-1)` dodaje na końcu
+        wymiar o rozmiarze 1. W gemie mają go zawsze nagrody i znaczniki końca gry.
+      en: |
+        `reshape` arranges the same numbers differently, and -1 means a size to be worked out. `unsqueeze(-1)` adds
+        a dimension of size 1 at the end. In this gem rewards and end-of-game flags always have it.
+    code: |
+      p rewards.reshape([-1]).sizes
+      p rewards.unsqueeze(-1).sizes
+      p rewards.argmax(1).sizes
+    output: |
+      [6]
+      [2, 3, 1]
+      [2]
+exercise:
+  text:
+    pl: |
+      Tensor `T.tensor([[0.2, 0.8], [0.9, 0.1], [0.4, 0.6]])` zawiera oceny dwóch akcji w trzech stanach.
+      Wypisz numer lepszej akcji w każdym stanie.
+    en: |
+      The tensor `T.tensor([[0.2, 0.8], [0.9, 0.1], [0.4, 0.6]])` holds the scores of two actions in three states.
+      Print the number of the better action in each state.
+  code: |
+    scores = T.tensor([[0.2, 0.8], [0.9, 0.1], [0.4, 0.6]])
+    puts scores.argmax(1)
+  output: |2
+     1
+     0
+     1
+    [ CPULongType{3} ]

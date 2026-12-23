@@ -1,0 +1,127 @@
+id: custom-loss
+level: intermediate
+seconds: 5
+title: { pl: Własna funkcja straty, en: Your own loss function }
+summary:
+  pl: Naucz sieć naśladować eksperta stratą, którą napiszesz jako klasę gema.
+  en: Teach a network to imitate an expert with a loss that you write as a class of the gem.
+steps:
+  - title: { pl: Pokazy eksperta, en: Demonstrations by an expert }
+    text:
+      pl: |
+        Zamiast uczyć się na nagrodach, agent może naśladować kogoś, kto już umie grać. Ekspertem będzie ręczna reguła dla
+        CartPole. Dla urozmaicenia danych co piąty ruch jest losowy, ale zapisujemy zawsze ruch, który ekspert by wybrał.
+      en: |
+        Instead of learning from rewards, an agent can imitate someone who already knows how to play. The expert will be a
+        handwritten rule for CartPole. To make the data more varied every fifth move is random, but we always record the move
+        that the expert would choose.
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      T = RbTorchAI
+      M = RL::Modules
+      T.manual_seed(0)
+
+      expert = lambda do |state|
+        choice = state[:observation].matmul(T.tensor([0.1, 0.2, 1.0, 1.0])).gt(0).to(:int64)
+        state.set(:expert_action, choice)
+        random = T.randint(2, choice.sizes)
+        state.set(:action, T.where(T.rand(choice.sizes).lt(0.2), random, choice))
+      end
+
+      env = RL::Envs::CartPoleEnv.new(batch_size: [16], seed: 0)
+      demos = env.rollout(100, policy: expert, break_when_any_done: false).flatten
+      p demos.numel
+    output: |
+      1600
+  - title: { pl: Klasa straty, en: The loss class }
+    text:
+      pl: |
+        Podklasa `LossModule` podaje uczone sieci w `networks`, a w `call` zwraca słownik. Wpisy `loss_*` zostaną zsumowane
+        i zoptymalizowane, a pozostałe są miarami. Tu pierwszy składnik nagradza akcje eksperta, a drugi lekko karze zbytnią
+        pewność siebie. `reduce` liczy średnią, a `output` tworzy słownik.
+      en: |
+        A subclass of `LossModule` lists the trained networks in `networks` and returns a dictionary from `call`. The `loss_*`
+        entries will be summed and optimized, and the others are measurements. Here the first part rewards the expert's
+        actions and the second slightly penalizes overconfidence. `reduce` computes the mean and `output` creates the
+        dictionary.
+    code: |
+      class ImitationLoss < RL::Objectives::LossModule
+        attr_reader :actor
+
+        def initialize(actor, entropy_coeff: 0.001, reduction: :mean)
+          super(reduction: reduction)
+          @actor = actor
+          @entropy_coeff = entropy_coeff
+        end
+
+        def networks = [actor]
+
+        def call(dict)
+          distribution = actor.dist(dict)
+          action = dict.get(tensor_keys[:action])
+          accuracy = distribution.mode.eq(action).to(:float32).mean
+          output(loss_imitation: reduce(-distribution.log_prob(action)),
+                 loss_entropy: reduce(distribution.entropy * -@entropy_coeff), accuracy: accuracy)
+        end
+      end
+  - title: { pl: Podłącz stratę do danych, en: Connect the loss to the data }
+    text:
+      pl: |
+        Strata szuka akcji pod kluczem z `tensor_keys`. Akcja eksperta ma u nas inną nazwę, więc wskazujemy ją przez
+        `set_keys`. Dzięki temu ta sama klasa pasuje do różnych danych. Parametry do uczenia zbiera sama z `networks`.
+      en: |
+        The loss looks for the action under the key from `tensor_keys`. In our data the expert's action has a different name,
+        so we point to it with `set_keys`. This way the same class fits different data. It collects the trained parameters
+        from `networks` by itself.
+    code: |
+      logits = M::TensorDictModule.new(M::MLP.new(in_features: 4, out_features: 2, num_cells: [64]),
+                                       in_keys: [:observation], out_keys: [:logits])
+      actor = M::ProbabilisticActor.new(logits, in_keys: [:logits], distribution_class: M::Distributions::Categorical)
+      loss = ImitationLoss.new(actor).set_keys(action: :expert_action)
+      p loss.call(demos).keys
+      p loss.parameters.size
+    output: |
+      [:loss_imitation, :loss_entropy, :accuracy]
+      4
+  - title: { pl: Uczenie, en: Training }
+    text:
+      pl: |
+        Pętla jest taka sama jak dla wbudowanych strat. Po 500 krokach uczeń prawie zawsze wybiera to samo, co ekspert,
+        i gra równie dobrze, choć nigdy nie widział nagrody.
+      en: |
+        The loop is the same as for the built-in losses. After 500 steps the student almost always chooses the same as the
+        expert and plays just as well, although it has never seen a reward.
+    code: |
+      buffer = RL::Data::ReplayBuffer.new(storage: RL::Data::LazyTensorStorage.new(demos.numel), batch_size: 128)
+      buffer.extend(demos)
+      optimizer = T::Optim::Adam.new(loss.parameters, lr: 0.01)
+      500.times do
+        optimizer.zero_grad
+        loss.total(loss.call(buffer.sample)).backward
+        optimizer.step
+      end
+      p loss.call(demos)[:accuracy].item > 0.95
+
+      test_env = RL::Envs::CartPoleEnv.new(batch_size: [32], seed: 1)
+      score = RL::Trainers::Evaluator.new(test_env, actor, interval: 1, max_steps: 500).evaluate
+      puts "score ≈ #{score.round}"
+      p score > 400
+    output: |
+      true
+      score ≈ 500
+      true
+exercise:
+  text:
+    pl: |
+      Gem ma gotową stratę do naśladowania: `RL::Objectives::BCLoss`. Policz ją dla tego samego aktora, wskazując akcję
+      eksperta przez `set_keys`, i wypisz, czy `loss.total` jest mniejsze niż 0,3.
+    en: |
+      The gem has a ready-made imitation loss: `RL::Objectives::BCLoss`. Compute it for the same actor, pointing to the
+      expert's action with `set_keys`, and print whether `loss.total` is smaller than 0.3.
+  code: |
+    ready = RL::Objectives::BCLoss.new(actor).set_keys(action: :expert_action)
+    p ready.total(ready.call(demos)).item < 0.3
+  output: |
+    true

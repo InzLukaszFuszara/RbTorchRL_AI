@@ -1,0 +1,47 @@
+intro:
+  pl: |
+    Tutoriale działają na Linuksie x86_64 i ARM64 z LibTorch dla CPU. Karta graficzna nie jest potrzebna. Potrzebujesz
+    Ruby 3.1 lub nowszego z nagłówkami, kompilatora C++20, `make`, `curl` i Pythona 3 z `pip` do pobrania LibTorch.
+    Na Ubuntu 24.04: `sudo apt install build-essential ruby-full ruby-dev python3-pip curl`. Na Windows użyj WSL 2.
+
+    Wszystkie polecenia wykonaj w jednym oknie terminala.
+  en: |
+    The tutorials run on Linux x86_64 and ARM64 with LibTorch for CPU. You do not need a graphics card. You need Ruby 3.1
+    or newer with headers, a C++20 compiler, `make`, `curl`, and Python 3 with `pip` to download LibTorch.
+    On Ubuntu 24.04: `sudo apt install build-essential ruby-full ruby-dev python3-pip curl`. On Windows use WSL 2.
+
+    Run all commands in the same terminal window.
+steps:
+  - title: { pl: Pobierz LibTorch, en: Download LibTorch }
+    text:
+      pl: |
+        LibTorch to biblioteka C++, która wykonuje obliczenia. Gem łączy się z nią przy kompilacji i przy każdym
+        uruchomieniu, więc nie usuwaj ani nie przenoś tego katalogu.
+      en: |
+        LibTorch is the C++ library that does the computation. The gem links to it when it is compiled and every time it
+        runs, so do not delete or move this directory.
+    code: |
+      curl -fsSLO https://raw.githubusercontent.com/InzLukaszFuszara/RbTorch_AI/main/tools/libtorch_fetch.py
+      python3 -B libtorch_fetch.py {{libtorch}} "$HOME/.local/opt/libtorch"
+      export LIBTORCH="$HOME/.local/opt/libtorch/libtorch-{{libtorch}}-cpu"
+  - title: { pl: Zainstaluj gem, en: Install the gem }
+    text:
+      pl: |
+        Razem z `rbtorchrl_ai` instaluje się gem `rbtorch_ai`, czyli tensory i sieci neuronowe. To on kompiluje się
+        w czasie instalacji: trwa to kilka minut albo dłużej i nic się wtedy nie wypisuje. Przy pamięci mniejszej niż 8 GB
+        zmień `-j4` na `-j1`: będzie wolniej, ale kompilator nie wyczerpie pamięci.
+      en: |
+        Along with `rbtorchrl_ai` comes the `rbtorch_ai` gem, which provides tensors and neural networks. That one is
+        compiled during installation: it takes several minutes or longer and prints nothing in the meantime. With less than
+        8 GB of memory change `-j4` to `-j1`: it will be slower, but the compiler will not run out of memory.
+    code: |
+      export MAKEFLAGS="-j4"
+      gem install --user-install --no-document rbtorchrl_ai
+  - title: { pl: Sprawdź instalację, en: Check the installation }
+    text:
+      pl: Program zaczyna grę CartPole i wypisuje rozmiar obserwacji.
+      en: The program starts a CartPole game and prints the size of the observation.
+    code: |
+      ruby -e 'require "rbtorchrl_ai"; p RbTorchRLAI::Envs::CartPoleEnv.new.reset[:observation].sizes'
+    output: |
+      [4]

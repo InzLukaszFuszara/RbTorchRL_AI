@@ -1,0 +1,87 @@
+id: many-games
+level: basic
+title: { pl: Wiele gier naraz, en: Many games at once }
+summary:
+  pl: Prowadź kilkadziesiąt gier w jednym obiekcie i zbieraj dane wielokrotnie szybciej.
+  en: Run dozens of games in one object and collect data many times faster.
+steps:
+  - title: { pl: Wsad środowisk, en: A batch of environments }
+    text:
+      pl: |
+        Argument `batch_size` tworzy wiele niezależnych gier, które wykonują krok jednym działaniem na tensorach. Każda
+        zaczyna się inaczej. Wszystkie wpisy dostają z przodu dodatkowy wymiar.
+      en: |
+        The `batch_size` argument creates many independent games that make a step with a single tensor operation. Each one
+        starts differently. All entries get an extra dimension at the front.
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      T = RbTorchAI
+      T.manual_seed(0)
+
+      env = RL::Envs::CartPoleEnv.new(batch_size: [32], seed: 0)
+      state = env.reset
+      p state.batch_size
+      p state[:observation].sizes
+      p env.rand_step(state)[:next, :reward].sizes
+    output: |
+      [32]
+      [32, 4]
+      [32, 1]
+  - title: { pl: Pierwszy koniec zatrzymuje wszystkie, en: The first end stops everyone }
+    text:
+      pl: |
+        Domyślnie `rollout` kończy się, gdy skończy się którakolwiek gra. Wymiary wsadu to teraz gry i czas.
+      en: |
+        By default `rollout` stops when any of the games ends. The batch dimensions are now games and time.
+    code: |
+      short = env.rollout(100)
+      p short.batch_size
+      p short[:next, :done].any.item
+    output: |
+      [32, 10]
+      true
+  - title: { pl: Graj dalej po końcu, en: Keep playing after an end }
+    text:
+      pl: |
+        Do uczenia potrzeba dużo danych, więc z `break_when_any_done: false` skończone gry zaczynają się od nowa, a zbieranie
+        trwa. Liczba znaczników `:done` to liczba gier, które zmieściły się w tych danych.
+      en: |
+        Learning needs a lot of data, so with `break_when_any_done: false` finished games start again and collecting goes on.
+        The number of `:done` flags is the number of games that fit in this data.
+    code: |
+      data = env.rollout(100, break_when_any_done: false)
+      p data.batch_size
+      games = data[:next, :done].to(:int64).sum.item
+      p games
+    output: |
+      [32, 100]
+      151
+  - title: { pl: Średni wynik losowej gry, en: The average score of random play }
+    text:
+      pl: |
+        W CartPole nagroda to 1 za krok, więc średnia długość gry jest też średnim wynikiem. Losowe akcje utrzymują drążek
+        przez około 20 kroków. To punkt odniesienia dla polityk z następnych tutoriali.
+      en: |
+        In CartPole the reward is 1 per step, so the average length of a game is also the average score. Random actions keep
+        the pole up for about 20 steps. This is the reference point for the policies in the next tutorials.
+    code: |
+      average = data.numel.fdiv(games)
+      p average.round
+    output: |
+      21
+exercise:
+  text:
+    pl: |
+      Zbierz po 200 kroków z 64 wahadeł (`PendulumEnv`) i wypisz, ile kroków masz razem. Sprawdź też kształt nagród.
+    en: |
+      Collect 200 steps from each of 64 pendulums (`PendulumEnv`) and print how many steps you have in total.
+      Also check the shape of the rewards.
+  code: |
+    swings = RL::Envs::PendulumEnv.new(batch_size: [64], seed: 0).rollout(200)
+    p swings.numel
+    p swings[:next, :reward].sizes
+  output: |
+    12800
+    [64, 200, 1]

@@ -1,0 +1,119 @@
+id: ppo-step-by-step
+level: intermediate
+seconds: 15
+title: { pl: PPO krok po kroku, en: PPO step by step }
+summary:
+  pl: Zbuduj z części najpopularniejszy algorytm uczenia ze wzmocnieniem i pokonaj CartPole.
+  en: Build the most popular reinforcement learning algorithm from parts and beat CartPole.
+steps:
+  - title: { pl: Aktor i krytyk, en: The actor and the critic }
+    text:
+      pl: |
+        REINFORCE używa każdej partii danych tylko raz. PPO korzysta z niej wielokrotnie, ale pilnuje, żeby polityka nie
+        oddaliła się zbytnio od tej, która zebrała dane. Potrzebuje aktora, który zapisuje prawdopodobieństwa akcji
+        (`return_log_prob: true`), i krytyka oceniającego stany.
+      en: |
+        REINFORCE uses each batch of data only once. PPO reuses it many times, but makes sure that the policy does not move too
+        far from the one that collected the data. It needs an actor that stores action probabilities
+        (`return_log_prob: true`) and a critic that rates states.
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      T = RbTorchAI
+      M = RL::Modules
+      T.manual_seed(0)
+
+      def make_env(seed)
+        RL::Envs::TransformedEnv.new(RL::Envs::CartPoleEnv.new(batch_size: [16], seed: seed),
+                                     RL::Envs::StepCounter.new(max_steps: 500))
+      end
+
+      mlp = ->(outputs) { M::MLP.new(in_features: 4, out_features: outputs, num_cells: [64, 64]) }
+      logits = M::TensorDictModule.new(mlp.call(2), in_keys: [:observation], out_keys: [:logits])
+      actor = M::ProbabilisticActor.new(logits, in_keys: [:logits], return_log_prob: true,
+                                                distribution_class: M::Distributions::Categorical)
+      critic = M::ValueOperator.new(mlp.call(1))
+      env = make_env(0)
+      p critic.call(actor.call(env.reset)).select(:action, :action_log_prob, :state_value).keys
+    output: |
+      [:action, :action_log_prob, :state_value]
+  - title: { pl: Przewaga i strata, en: The advantage and the loss }
+    text:
+      pl: |
+        `GAE` ocenia ruchy na podstawie nagród i krytyka, a `ClipPPOLoss` liczy trzy składniki: jak zmienić politykę, jak
+        poprawić krytyka i jak utrzymać odrobinę losowości (entropia). `total` sumuje wpisy zaczynające się od `loss_`.
+        Pozostałe wpisy to miary, np. `:kl_approx` mówi, jak bardzo zmieniła się polityka. Na początku nie zmieniła się wcale.
+      en: |
+        `GAE` judges moves using the rewards and the critic, and `ClipPPOLoss` computes three parts: how to change the policy,
+        how to improve the critic, and how to keep a bit of randomness (entropy). `total` sums the entries that start with
+        `loss_`. The other entries are measurements; for example `:kl_approx` tells how much the policy has changed. At the
+        beginning it has not changed at all.
+    code: |
+      advantage = RL::Objectives::GAE.new(gamma: 0.99, lmbda: 0.95, value_network: critic)
+      loss = RL::Objectives::ClipPPOLoss.new(actor, critic, normalize_advantage: true, clip_epsilon: 0.2)
+      data = T::NoGradGuard.new { env.rollout(32, policy: actor, break_when_any_done: false) }
+      losses = loss.call(advantage.call(data))
+      p losses.keys.grep(/^loss_/)
+      p losses[:kl_approx].item.abs < 1e-5
+    output: |
+      [:loss_objective, :loss_entropy, :loss_critic]
+      true
+  - title: { pl: Jedna partia danych, en: One batch of data }
+    text:
+      pl: |
+        Zebrane kroki trafiają do bufora, z którego losujemy mniejsze partie bez powtórzeń. Przy partii 2048 i próbce 256
+        jedno przejście to osiem kroków optymalizacji. Robimy dziesięć przejść. `clip_grad_norm_` ogranicza zbyt duże
+        gradienty.
+      en: |
+        The collected steps go into a buffer from which we draw smaller batches without repetition. With a batch of 2048 and
+        samples of 256, one pass is eight optimization steps. We make ten passes. `clip_grad_norm_` limits gradients that are
+        too large.
+    code: |
+      optimizer = T::Optim::Adam.new(loss.parameters, lr: 1e-3)
+      buffer = RL::Data::ReplayBuffer.new(storage: RL::Data::LazyTensorStorage.new(2048), batch_size: 256,
+                                          sampler: RL::Data::SamplerWithoutReplacement.new)
+      learn = lambda do |batch|
+        buffer.clear
+        buffer.extend(advantage.call(batch).flatten)
+        80.times do
+          optimizer.zero_grad
+          loss.total(loss.call(buffer.sample)).backward
+          T::Nn::Utils.clip_grad_norm_(loss.parameters, 0.5)
+          optimizer.step
+        end
+      end
+      p loss.parameters.sum(&:numel)
+    output: |
+      9155
+  - title: { pl: Uczenie, en: Training }
+    text:
+      pl: |
+        Kolektor podaje kolejne partie, a my uczymy się na każdej. Po 40 tysiącach kroków polityka utrzymuje drążek
+        w większości gier do końca, czyli przez 500 kroków.
+      en: |
+        The collector delivers batch after batch and we learn from each one. After 40 thousand steps the policy keeps the pole
+        up until the end, that is, for 500 steps, in most games.
+    code: |
+      collector = RL::Collectors::Collector.new(env, actor, frames_per_batch: 2048, total_frames: 40_960)
+      collector.each { |batch| learn.call(batch) }
+      score = RL::Trainers::Evaluator.new(make_env(1), actor, interval: 1, max_steps: 500).evaluate
+      puts "score ≈ #{score.round}"
+      p score > 250
+    output: |
+      score ≈ 500
+      true
+exercise:
+  text:
+    pl: |
+      Sprawdź, czy krytyk też się czegoś nauczył. Porównaj jego ocenę wózka stojącego na środku (same zera) i wózka,
+      który zaraz wyjedzie za krawędź toru (położenie 2,2 i prędkość 1). Pierwsza powinna być wyższa.
+    en: |
+      Check whether the critic has learned something too. Compare its rating of a cart standing in the middle (all zeros)
+      and of a cart about to run off the edge of the track (position 2.2 and speed 1). The first should be higher.
+  code: |
+    states = T.tensor([[0.0, 0.0, 0.0, 0.0], [2.2, 1.0, 0.0, 0.0]])
+    values = critic.call(RL::TensorDict.new({ observation: states }, [2]))[:state_value]
+    p values[0].item > values[1].item
+  output: |
+    true

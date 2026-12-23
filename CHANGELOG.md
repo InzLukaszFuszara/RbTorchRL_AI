@@ -1,8 +1,13 @@
 # Zmiany
 
+## Niewydane
+
+- [35 tutoriali po polsku i po angielsku](https://inzlukaszfuszara.github.io/RbTorchRL_AI/): 20 podstawowych,
+  10 średnio zaawansowanych i 5 eksperckich. Scenariusze Cucumber wykonują każdy z nich tak jak czytelnik.
+
 ## 1.0.0
 
-Niewydana na rubygems.org. Kod działa tak samo jak w 0.12.0.
+Pierwsza wersja wydana na rubygems.org. Kod działa tak samo jak w 0.12.0.
 
 - [Zasady wersji](docs/wersje.md): co należy do publicznego API i jak będzie się zmieniać.
 - [Lista klas TorchRL](docs/zgodnosc.md) z odpowiednikami w Ruby i powodami pominięć.

@@ -1,0 +1,151 @@
+id: agent-with-memory
+level: intermediate
+seconds: 15
+title: { pl: Agent z pamięcią, en: An agent with memory }
+summary:
+  pl: Rozwiąż zadanie, w którym trzeba zapamiętać wskazówkę, za pomocą sieci rekurencyjnej GRU.
+  en: Solve a task that requires remembering a hint, using a GRU recurrent network.
+steps:
+  - title: { pl: Zadanie na pamięć, en: A memory task }
+    text:
+      pl: |
+        Na początku gry agent widzi wskazówkę: -1 albo 1. W następnych krokach widzi już tylko zera. W ostatnim, piątym
+        kroku zapala się pytanie i agent musi podać akcję zgodną ze wskazówką: 0 dla -1 i 1 dla 1. Nagroda to 1 albo -1.
+        Zwykła sieć nie ma szans, bo w chwili pytania wskazówki już nie widać.
+      en: |
+        At the start of the game the agent sees a hint: -1 or 1. In the following steps it sees only zeros. In the last, fifth
+        step a question lights up and the agent must give the action matching the hint: 0 for -1 and 1 for 1. The reward is
+        1 or -1. A plain network has no chance, because the hint is no longer visible when the question comes.
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      T = RbTorchAI
+      M = RL::Modules
+      T.manual_seed(0)
+
+      class RecallEnv < RL::Envs::EnvBase
+        LENGTH = 5
+
+        def initialize(batch_size: [], seed: nil)
+          super
+          whole = RL::Data::Bounded.new(low: -1, high: LENGTH, shape: self.batch_size, dtype: :int64)
+          self.observation_spec = RL::Data::Composite.new(
+            { hint: whole, time: whole, observation: RL::Data::Unbounded.new(shape: self.batch_size + [2]) },
+            shape: self.batch_size
+          )
+          self.action_spec = RL::Data::Categorical.new(2, shape: self.batch_size)
+        end
+
+        def reset_env(_dict)
+          hint = (uniform_numbers(batch_size).gt(0.5).to(:int64) * 2) - 1
+          observe(hint, T.zeros(batch_size, dtype: :int64))
+        end
+
+        def step_env(dict)
+          time = dict[:time] + 1
+          finished = time.eq(LENGTH)
+          correct = ((dict[:action] * 2) - 1).eq(dict[:hint])
+          reward = T.where(correct, 1.0, -1.0) * finished
+          observe(dict[:hint], time).set(:reward, reward.unsqueeze(-1)).set(:terminated, finished.unsqueeze(-1))
+        end
+
+        private
+
+        def observe(hint, time)
+          view = T.stack([hint * time.eq(0), time.eq(LENGTH - 1)], -1).to(:float32)
+          RL::TensorDict.new({ hint: hint, time: time, observation: view }, batch_size)
+        end
+      end
+
+      p RL::Envs.check_env_specs(RecallEnv.new(batch_size: [3]))
+    output: |
+      true
+  - title: { pl: Moduł GRU, en: The GRU module }
+    text:
+      pl: |
+        `GRUModule` ma stan, który przechodzi z kroku na krok. W środowisku potrzebuje dwóch transformacji: `InitTracker`
+        oznacza początek gry, a `make_tensordict_primer` wstawia wtedy zerowy stan.
+      en: |
+        `GRUModule` has a state that carries over from step to step. In an environment it needs two transforms: `InitTracker`
+        marks the start of a game, and `make_tensordict_primer` inserts a zero state at that moment.
+    code: |
+      def make_env(seed, *transforms)
+        RL::Envs::TransformedEnv.new(RecallEnv.new(batch_size: [64], seed: seed), RL::Envs::InitTracker.new, *transforms)
+      end
+
+      gru = M::GRUModule.new(input_size: 2, hidden_size: 32, in_key: :observation, out_key: :features)
+      env = make_env(0, gru.make_tensordict_primer)
+      data = env.rollout(5, policy: M::TensorDictSequential.new(gru, M::RandomPolicy.new(env.action_spec)))
+      p data[:features].sizes
+      p data.keys.include?(:is_init)
+    output: |
+      [64, 5, 32]
+      true
+  - title: { pl: Polityka z koderem, en: A policy with an encoder }
+    text:
+      pl: |
+        Koder zamienia obserwację na cechy, z których korzystają aktor i krytyk. Budujemy go w dwóch wersjach: z GRU i ze zwykłą
+        siecią, żeby je porównać. PPO dostaje całe sekwencje, a nie pojedyncze kroki, dlatego `flatten: false`. Elementem bufora
+        jest wtedy zapis jednego środowiska.
+      en: |
+        An encoder turns the observation into features used by both the actor and the critic. We build it in two versions, with
+        a GRU and with a plain network, to compare them. PPO gets whole sequences instead of single steps, hence
+        `flatten: false`. One element of the buffer is then the record of one environment.
+    code: |
+      def train_agent(encoder, env)
+        head = ->(outputs) { M::MLP.new(in_features: 32, out_features: outputs, num_cells: [32]) }
+        logits = M::TensorDictModule.new(head.call(2), in_keys: [:features], out_keys: [:logits])
+        actor = M::ProbabilisticActor.new(M::TensorDictSequential.new(encoder, logits),
+                                          in_keys: [:logits], distribution_class: M::Distributions::Categorical,
+                                          return_log_prob: true)
+        critic = M::TensorDictSequential.new(encoder, M::ValueOperator.new(head.call(1), in_keys: [:features]))
+        loss = RL::Objectives::ClipPPOLoss.new(actor, critic, normalize_advantage: true)
+        buffer = RL::Data::ReplayBuffer.new(storage: RL::Data::LazyTensorStorage.new(64), batch_size: 16,
+                                            sampler: RL::Data::SamplerWithoutReplacement.new)
+        RL::Trainers::Trainer.new(
+          collector: RL::Collectors::Collector.new(env, actor, frames_per_batch: 1280, total_frames: 51_200),
+          loss: loss, replay_buffer: buffer, optim_steps: 16, clear_buffer: true, flatten: false, clip_grad_norm: 0.5,
+          optimizer: T::Optim::Adam.new(loss.parameters, lr: 3e-3),
+          preprocess: RL::Objectives::GAE.new(gamma: 0.99, lmbda: 0.95, value_network: critic)
+        ).train
+        actor
+      end
+  - title: { pl: Pamięć kontra jej brak, en: Memory versus no memory }
+    text:
+      pl: |
+        Zwykła sieć może tylko zgadywać, więc odpowiada dobrze w połowie gier. GRU zapamiętuje wskazówkę i odpowiada
+        bezbłędnie albo prawie bezbłędnie.
+      en: |
+        The plain network can only guess, so it answers correctly in half of the games. The GRU remembers the hint and answers
+        without mistakes or nearly so.
+    code: |
+      def correct_answers(actor, env)
+        score = RL::Trainers::Evaluator.new(env, actor, interval: 1, max_steps: 5).evaluate
+        ((score + 1) * 50).round
+      end
+
+      plain = M::TensorDictModule.new(M::MLP.new(in_features: 2, out_features: 32, num_cells: [32]),
+                                      in_keys: [:observation], out_keys: [:features])
+      without = correct_answers(train_agent(plain, make_env(0)), make_env(1))
+      with = correct_answers(train_agent(gru, env), make_env(1, gru.make_tensordict_primer))
+      puts "without memory ≈ #{without}%, with memory ≈ #{with}%"
+      p with > 90
+    output: |
+      without memory ≈ 52%, with memory ≈ 100%
+      true
+exercise:
+  text:
+    pl: |
+      Klasę `LSTMModule` tworzy się tymi samymi argumentami. Zbuduj moduł LSTM o 16 komórkach, środowisko z jego stanem
+      początkowym i wypisz kształt wpisu `:features` po pięciu krokach z losowymi akcjami.
+    en: |
+      The `LSTMModule` class is created with the same arguments. Build an LSTM module with 16 cells and an environment with
+      its initial state, and print the shape of the `:features` entry after five steps with random actions.
+  code: |
+    lstm = M::LSTMModule.new(input_size: 2, hidden_size: 16, in_key: :observation, out_key: :features)
+    lstm_env = make_env(0, lstm.make_tensordict_primer)
+    policy = M::TensorDictSequential.new(lstm, M::RandomPolicy.new(lstm_env.action_spec))
+    p lstm_env.rollout(5, policy: policy)[:features].sizes
+  output: |
+    [64, 5, 16]

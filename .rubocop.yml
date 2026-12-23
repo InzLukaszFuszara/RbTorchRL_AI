@@ -6,6 +6,7 @@ AllCops:
     - 'pkg/**/*'
     - 'vendor/**/*'
     - 'tmp/**/*'
+    - 'tutorials/**/*'
 
 # Hiperparametry są argumentami nazwanymi, jak w TorchRL, więc liczone są tylko argumenty pozycyjne.
 Metrics/ParameterLists:

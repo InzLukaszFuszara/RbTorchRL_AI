@@ -1,0 +1,128 @@
+id: learning-from-pixels
+level: intermediate
+seconds: 20
+title: { pl: Gra widziana z obrazu, en: A game seen as an image }
+summary:
+  pl: Naucz sieć splotową łapać spadającą piłkę na podstawie samych pikseli.
+  en: Teach a convolutional network to catch a falling ball from pixels alone.
+steps:
+  - title: { pl: Obraz z gry, en: An image from the game }
+    text:
+      pl: |
+        W grze Catch piłka spada o jeden wiersz na krok, a paletka na dole może iść w lewo, stać albo iść w prawo. Obraz ma
+        wysokość, szerokość i trzy kolory o wartościach od 0 do 255. Narysujmy go w terminalu: `o` to piłka (kolor czerwony),
+        a `=` paletka (zielony).
+      en: |
+        In the Catch game a ball falls one row per step, and a paddle at the bottom can go left, stay or go right. The image
+        has a height, a width and three colors with values from 0 to 255. Let us draw it in the terminal: `o` is the ball (the
+        red color) and `=` is the paddle (green).
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      T = RbTorchAI
+      M = RL::Modules
+      T.manual_seed(0)
+
+      game = RL::Envs::CatchEnv.new(cell: 1, seed: 0)
+      image = game.reset[:pixels]
+      p image.sizes
+      10.times do |row|
+        puts(5.times.map do |column|
+          red, green, = 3.times.map { |color| image[row][column][color].item }
+          if red.positive? then 'o'
+          else green.positive? ? '=' : '.'
+          end
+        end.join)
+      end
+    output: |
+      [10, 5, 3]
+      ....o
+      .....
+      .....
+      .....
+      .....
+      .....
+      .....
+      .....
+      .....
+      ..=..
+  - title: { pl: Przygotuj obraz dla sieci, en: Prepare the image for the network }
+    text:
+      pl: |
+        Sieci splotowe oczekują układu kanały, wysokość, szerokość i liczb od 0 do 1. `ToTensorImage` zmienia jedno i drugie,
+        a `GrayScale` łączy trzy kolory w jeden kanał, bo piłkę i paletkę widać też po jasności.
+      en: |
+        Convolutional networks expect the order channels, height, width and numbers from 0 to 1. `ToTensorImage` changes both,
+        and `GrayScale` merges the three colors into one channel, because the ball and paddle can also be told apart by
+        brightness.
+    code: |
+      def make_env(count, seed)
+        RL::Envs::TransformedEnv.new(RL::Envs::CatchEnv.new(cell: 2, batch_size: [count], seed: seed),
+                                     RL::Envs::ToTensorImage.new, RL::Envs::GrayScale.new)
+      end
+
+      env = make_env(8, 0)
+      pixels = env.reset[:pixels]
+      p pixels.sizes
+      p pixels.dtype
+      p pixels.max.item <= 1.0
+    output: |
+      [8, 1, 20, 10]
+      :float32
+      true
+  - title: { pl: Sieć splotowa, en: A convolutional network }
+    text:
+      pl: |
+        `ConvNet` przesuwa po obrazie małe filtry, które uczą się wykrywać kształty. `output_size` podaje, ile liczb z niego
+        wychodzi, i tyle wejść dajemy warstwie, która ocenia trzy akcje.
+      en: |
+        `ConvNet` slides small filters over the image, and they learn to detect shapes. `output_size` tells how many numbers
+        come out of it, and that is how many inputs we give the layer that rates the three actions.
+    code: |
+      eyes = M::ConvNet.new(in_channels: 1, num_cells: [16, 32], kernel_sizes: [4, 3], strides: [2, 1], activation: :relu)
+      features = eyes.output_size([1, 20, 10])
+      p features
+      brain = M::MLP.new(in_features: features, out_features: 3, num_cells: [64], activation: :relu)
+      actor = M::QValueActor.new(M::Sequential.new(eyes, brain), in_keys: [:pixels], spec: env.action_spec)
+      p actor.call(env.reset)[:action_value].sizes
+    output: |
+      448
+      [8, 3]
+  - title: { pl: Uczenie, en: Training }
+    text:
+      pl: |
+        `DQNTrainer` przyjmuje też gotowego aktora. Gra trwa 9 kroków i na końcu daje 1 za złapanie albo -1 za spudłowanie.
+        Losowe ruchy łapią mniej więcej co czwartą piłkę.
+      en: |
+        `DQNTrainer` also accepts a ready-made actor. A game takes 9 steps and at the end gives 1 for a catch or -1 for a miss.
+        Random moves catch roughly every fourth ball.
+    code: |
+      trainer = RL::Trainers::DQNTrainer.from_env(env, network: actor, total_frames: 16_000, learning_rate: 1e-3,
+                                                       gamma: 0.95, tau: 0.01, utd_ratio: 0.125,
+                                                       annealing_num_steps: 8000)
+      trainer.train
+
+      def caught(policy)
+        data = T::NoGradGuard.new { make_env(200, 1).rollout(9, policy: policy) }
+        data[:next, :reward].eq(1).sum.item / 2.0
+      end
+
+      puts "random ≈ #{caught(nil).round}%, trained ≈ #{caught(actor).round}%"
+      p caught(actor) > 80
+    output: |
+      random ≈ 25%, trained ≈ 100%
+      true
+exercise:
+  text:
+    pl: |
+      `Resize.new(wysokość, szerokość)` zmienia rozmiar obrazu. Dodaj do nowego środowiska `make_env(1, 0)` transformację
+      do rozmiaru 40 × 20 i wypisz kształt obrazu po resecie.
+    en: |
+      `Resize.new(height, width)` changes the size of an image. Add a transform to 40 × 20 to a new `make_env(1, 0)`
+      environment and print the shape of the image after a reset.
+  code: |
+    larger = make_env(1, 0).append_transform(RL::Envs::Resize.new(40, 20))
+    p larger.reset[:pixels].sizes
+  output: |
+    [1, 1, 40, 20]

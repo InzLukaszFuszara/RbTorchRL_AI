@@ -1,0 +1,96 @@
+id: collector
+level: basic
+title: { pl: Kolektor danych, en: The data collector }
+summary:
+  pl: Zbieraj dane partiami o stałej wielkości, bez pilnowania początków i końców gier.
+  en: Collect data in batches of a fixed size without keeping track of where games begin and end.
+steps:
+  - title: { pl: Partie danych, en: Batches of data }
+    text:
+      pl: |
+        Uczenie to na zmianę zbieranie danych i poprawianie sieci. `Collector` zajmuje się pierwszą częścią: w każdej partii
+        oddaje `frames_per_batch` kroków, aż zbierze `total_frames`. Osiem gier po 32 kroki to partia 256 kroków.
+      en: |
+        Training alternates between collecting data and improving the network. `Collector` takes care of the first part: each
+        batch has `frames_per_batch` steps until `total_frames` are collected. Eight games of 32 steps make a batch of
+        256 steps.
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      T = RbTorchAI
+      T.manual_seed(0)
+
+      env = RL::Envs::TransformedEnv.new(RL::Envs::CartPoleEnv.new(batch_size: [8], seed: 0), RL::Envs::RewardSum.new)
+      collector = RL::Collectors::Collector.new(env, frames_per_batch: 256, total_frames: 1024)
+      shapes = collector.map(&:batch_size)
+      p shapes
+      p collector.frames
+    output: |
+      [[8, 32], [8, 32], [8, 32], [8, 32]]
+      1024
+  - title: { pl: Gry trwają między partiami, en: Games continue between batches }
+    text:
+      pl: |
+        W odróżnieniu od `rollout` kolektor nie zaczyna każdej partii od nowej gry, tylko kontynuuje poprzednie. Sprawdźmy:
+        ostatnia następna obserwacja jednej partii to pierwsza obserwacja kolejnej. Wyjątkiem są gry, które właśnie się
+        skończyły.
+      en: |
+        Unlike `rollout`, the collector does not start each batch with a new game but continues the previous ones. Let us check:
+        the last next observation of one batch is the first observation of the following one. The exception is games that have
+        just ended.
+    code: |
+      endless = RL::Collectors::Collector.new(env, frames_per_batch: 256)
+      first = endless.collect
+      second = endless.collect
+      ongoing = first[:next, :done].select(1, -1).logical_not
+      last = first[:next, :observation].select(1, -1).masked_select(ongoing)
+      following = second[:observation].select(1, 0).masked_select(ongoing)
+      p T.equal(last, following)
+    output: |
+      true
+  - title: { pl: Która to gra, en: Which game is it }
+    text:
+      pl: |
+        W jednej partii mieści się wiele gier. Kolektor numeruje je we wpisie `[:collector, :traj_ids]`, a `split_trajectories`
+        rozkłada partię na osobne gry. Krótsze uzupełnia zerami, a wpis `[:collector, :mask]` mówi, które kroki są prawdziwe.
+      en: |
+        One batch holds many games. The collector numbers them in the `[:collector, :traj_ids]` entry, and
+        `split_trajectories` divides the batch into separate games. Shorter ones are padded with zeros, and the `[:collector, :mask]` entry
+        tells which steps are real.
+    code: |
+      games = RL::Collectors.split_trajectories(first)
+      p games.batch_size.first
+      p games[:collector, :mask].to(:int64).sum.item
+    output: |
+      15
+      256
+  - title: { pl: Średni wynik, en: The average score }
+    text:
+      pl: |
+        W partii łatwo policzyć średni wynik zakończonych gier. Tę liczbę będziemy śledzić w czasie uczenia: jeśli rośnie,
+        agent robi postępy.
+      en: |
+        It is easy to compute the average score of the finished games in a batch. We will watch this number during training:
+        if it grows, the agent is making progress.
+    code: |
+      def average_score(batch)
+        batch[:next, :episode_reward].masked_select(batch[:next, :done]).mean.item
+      end
+
+      puts "average score ≈ #{average_score(second).round}"
+    output: |
+      average score ≈ 19
+exercise:
+  text:
+    pl: |
+      Kolektor przyjmuje politykę jako drugi argument. Napisz lambdę, która zawsze wybiera akcję 1, zbierz jedną partię
+      256 kroków i wypisz zaokrąglony średni wynik gier.
+    en: |
+      The collector takes a policy as its second argument. Write a lambda that always chooses action 1, collect one batch of
+      256 steps and print the rounded average score of the games.
+  code: |
+    always_right = ->(state) { state.set(:action, T.ones([8], dtype: :int64)) }
+    p average_score(RL::Collectors::Collector.new(env, always_right, frames_per_batch: 256).collect).round
+  output: |
+    9

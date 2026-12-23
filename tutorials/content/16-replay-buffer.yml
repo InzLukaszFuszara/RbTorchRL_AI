@@ -1,0 +1,98 @@
+id: replay-buffer
+level: basic
+title: { pl: Pamięć doświadczeń, en: A memory of experience }
+summary:
+  pl: Zapisuj kroki gry w buforze i losuj z niego partie do uczenia.
+  en: Store game steps in a buffer and draw batches from it for training.
+steps:
+  - title: { pl: Zapisz kroki, en: Store steps }
+    text:
+      pl: |
+        Kolejne kroki jednej gry są do siebie bardzo podobne, a sieć uczy się lepiej na różnorodnych danych. Dlatego kroki
+        trafiają do bufora. Każdy ma być osobnym elementem, więc `flatten` łączy wymiary gier i czasu.
+      en: |
+        Consecutive steps of one game are very similar, and a network learns better from varied data. That is why steps go into
+        a buffer. Each should be a separate element, so `flatten` merges the dimensions of games and time.
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      T = RbTorchAI
+      T.manual_seed(0)
+
+      env = RL::Envs::PendulumEnv.new(batch_size: [4], seed: 0)
+      buffer = RL::Data::ReplayBuffer.new(storage: RL::Data::LazyTensorStorage.new(1000), batch_size: 32)
+      buffer.extend(env.rollout(50).flatten)
+      p buffer.size
+    output: |
+      200
+  - title: { pl: Wylosuj partię, en: Draw a batch }
+    text:
+      pl: |
+        `sample` zwraca losowe kroki z różnych gier i chwil. Każdy jest kompletny: ma obserwację, akcję, nagrodę i następną
+        obserwację. Wpis `:index` podaje pozycje w buforze.
+      en: |
+        `sample` returns random steps from different games and moments. Each one is complete: it has an observation, an action,
+        a reward and the next observation. The `:index` entry gives the positions in the buffer.
+    code: |
+      batch = buffer.sample
+      p batch.batch_size
+      p batch[:observation].sizes
+      p batch[:next, :reward].sizes
+      p batch.key?(:index)
+    output: |
+      [32]
+      [32, 3]
+      [32, 1]
+      true
+  - title: { pl: Pełny bufor, en: A full buffer }
+    text:
+      pl: |
+        Bufor ma stałą pojemność. Gdy się zapełni, nowe dane zastępują najstarsze, więc sieć uczy się głównie na tym, co robi
+        obecna polityka.
+      en: |
+        A buffer has a fixed capacity. When it fills up, new data replaces the oldest, so the network learns mostly from what
+        the current policy does.
+    code: |
+      small = RL::Data::ReplayBuffer.new(storage: RL::Data::LazyTensorStorage.new(3), batch_size: 3)
+      5.times { |number| small.add(RL::TensorDict.new({ number: number })) }
+      p small.size
+      p small[0..2][:number].sum.item
+    output: |
+      3
+      9
+  - title: { pl: Każdy krok dokładnie raz, en: Every step exactly once }
+    text:
+      pl: |
+        Zwykłe losowanie może powtarzać elementy. PPO chce użyć każdego kroku tyle samo razy: `SamplerWithoutReplacement`
+        tasuje dane i dzieli je na partie. `each` przechodzi wtedy przez cały bufor raz.
+      en: |
+        Ordinary sampling can repeat elements. PPO wants to use every step the same number of times:
+        `SamplerWithoutReplacement` shuffles the data and splits it into batches. `each` then goes through the whole buffer
+        once.
+    code: |
+      epoch = RL::Data::ReplayBuffer.new(storage: RL::Data::LazyTensorStorage.new(100), batch_size: 25,
+                                         sampler: RL::Data::SamplerWithoutReplacement.new)
+      epoch.extend(RL::TensorDict.new({ number: T.arange(100) }, [100]))
+      sums = epoch.each.map { |part| part[:number].sum.item }
+      p sums.size
+      p sums.sum
+    output: |
+      4
+      4950
+exercise:
+  text:
+    pl: |
+      Suma 9 w trzecim kroku pokazuje, że w buforze zostały liczby 2, 3 i 4. Opróżnij `small` metodą `clear`, dodaj liczby
+      10 i 20 i wypisz ich sumę oraz rozmiar bufora.
+    en: |
+      The sum of 9 in the third step shows that the numbers 2, 3 and 4 stayed in the buffer. Empty `small` with `clear`, add
+      the numbers 10 and 20, and print their sum and the size of the buffer.
+  code: |
+    small.clear
+    [10, 20].each { |number| small.add(RL::TensorDict.new({ number: number })) }
+    p small[0..1][:number].sum.item
+    p small.size
+  output: |
+    30
+    2

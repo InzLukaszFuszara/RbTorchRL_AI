@@ -1,0 +1,96 @@
+id: preparing-observations
+level: basic
+title: { pl: Dane wygodne dla sieci, en: Data that suits a network }
+summary:
+  pl: Wyrównaj skalę obserwacji, pokaż sieci kilka ostatnich klatek i zmniejsz nagrody.
+  en: Even out the scale of observations, show the network a few recent frames and shrink rewards.
+steps:
+  - title: { pl: Różne skale, en: Different scales }
+    text:
+      pl: |
+        Sieć uczy się najlepiej, gdy wszystkie wejścia mają podobną skalę. W wahadle kosinus i sinus mieszczą się
+        w przedziale od -1 do 1, ale prędkość sięga 8. `amax` podaje największe wartości wzdłuż wskazanych wymiarów.
+      en: |
+        A network learns best when all its inputs have a similar scale. In the pendulum the cosine and sine stay between
+        -1 and 1, but the speed goes up to 8. `amax` gives the largest values along the given dimensions.
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      T = RbTorchAI
+      T.manual_seed(0)
+
+      base = RL::Envs::PendulumEnv.new(batch_size: [16], seed: 0)
+      largest = base.rollout(200)[:observation].abs.amax([0, 1])
+      p largest[0].item <= 1.0
+      p largest[2].item > 4.0
+    output: |
+      true
+      true
+  - title: { pl: Normalizacja, en: Normalization }
+    text:
+      pl: |
+        `ObservationNorm` odejmuje `loc` i dzieli przez `scale`. Tu dzielimy tylko prędkość przez 8. Wynik zapisujemy pod nową
+        nazwą, żeby porównać go z oryginałem.
+      en: |
+        `ObservationNorm` subtracts `loc` and divides by `scale`. Here we only divide the speed by 8. We store the result
+        under a new name to compare it with the original.
+    code: |
+      env = RL::Envs::TransformedEnv.new(
+        base, RL::Envs::ObservationNorm.new(loc: T.zeros([3]), scale: T.tensor([1.0, 1.0, 8.0]),
+                                            in_keys: [:observation], out_keys: [:scaled])
+      )
+      data = env.rollout(200)
+      p data[:scaled].abs.max.item <= 1.0
+      p T.allclose(data[:scaled].select(-1, 2) * 8, data[:observation].select(-1, 2))
+    output: |
+      true
+      true
+  - title: { pl: Kilka ostatnich klatek, en: A few recent frames }
+    text:
+      pl: |
+        Z jednego obrazu nie widać, w którą stronę coś się porusza. `CatFrames` skleja kilka ostatnich obserwacji w jedną.
+        Na początku gry powtarza pierwszą obserwację.
+      en: |
+        One picture does not show which way something is moving. `CatFrames` joins a few recent observations into one.
+        At the start of a game it repeats the first observation.
+    code: |
+      env.append_transform(RL::Envs::CatFrames.new(3, in_keys: [:scaled], out_keys: [:history]))
+      state = env.reset
+      p state[:history].sizes
+      p T.equal(state[:history].narrow(-1, 0, 3), state[:history].narrow(-1, 6, 3))
+    output: |
+      [16, 9]
+      true
+  - title: { pl: Mniejsze nagrody, en: Smaller rewards }
+    text:
+      pl: |
+        Nagrody wahadła sięgają -16, a ich suma tysięcy. Duże liczby utrudniają uczenie, więc `RewardScaling` mnoży nagrodę
+        przez `scale`. Kolejność akcji od najlepszej do najgorszej się przez to nie zmienia.
+      en: |
+        Pendulum rewards go down to -16 and their sum to thousands. Large numbers make learning harder, so `RewardScaling`
+        multiplies the reward by `scale`. This does not change the order of actions from best to worst.
+    code: |
+      env.append_transform(RL::Envs::RewardScaling.new(loc: 0.0, scale: 0.1))
+      rewards = env.rollout(200)[:next, :reward]
+      p rewards.min.item > -1.7
+      puts env
+    output: |
+      true
+      TransformedEnv(PendulumEnv(batch_size=[16]), [ObservationNorm, CatFrames, RewardScaling])
+exercise:
+  text:
+    pl: |
+      `ClipTransform` ogranicza wartości wpisu. Dodaj do nowego wahadła `ClipTransform.new(low: -1.0, high: 1.0,
+      in_keys: [:observation])` i sprawdź, że największa wartość bezwzględna obserwacji to 1.
+    en: |
+      `ClipTransform` limits the values of an entry. Add `ClipTransform.new(low: -1.0, high: 1.0,
+      in_keys: [:observation])` to a new pendulum and check that the largest absolute value of an observation is 1.
+  code: |
+    clipped = RL::Envs::TransformedEnv.new(
+      RL::Envs::PendulumEnv.new(batch_size: [16], seed: 0),
+      RL::Envs::ClipTransform.new(low: -1.0, high: 1.0, in_keys: [:observation])
+    )
+    p clipped.rollout(200)[:observation].abs.max.item
+  output: |
+    1.0

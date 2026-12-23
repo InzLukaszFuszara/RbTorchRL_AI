@@ -1,0 +1,123 @@
+id: world-model-planning
+level: expert
+seconds: 30
+title: { pl: Model świata i planowanie, en: A world model and planning }
+summary:
+  pl: Naucz sieć fizyki wahadła, a potem wybieraj akcje, sprawdzając ich skutki w tej sieci.
+  en: Teach a network the physics of a pendulum, then choose actions by checking their effects inside that network.
+steps:
+  - title: { pl: Losowe doświadczenia, en: Random experience }
+    text:
+      pl: |
+        Dotąd agent uczył się, co robić. Teraz nauczymy go, jak działa świat, a decyzje podejmie planista. Do poznania fizyki
+        wystarczą losowe ruchy z wielu położeń: 200 wahadeł po 50 kroków.
+      en: |
+        So far the agent learned what to do. Now we teach it how the world works, and a planner will make the decisions. Random
+        moves from many positions are enough to learn the physics: 200 pendulums with 50 steps each.
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      T = RbTorchAI
+      M = RL::Modules
+      T.manual_seed(0)
+
+      env = RL::Envs::PendulumEnv.new(batch_size: [200], seed: 0)
+      buffer = RL::Data::ReplayBuffer.new(storage: RL::Data::LazyTensorStorage.new(10_000), batch_size: 256)
+      buffer.extend(env.rollout(50).flatten)
+      p buffer.size
+    output: |
+      10000
+  - title: { pl: Naucz się fizyki, en: Learn the physics }
+    text:
+      pl: |
+        Sieć dostaje obserwację i akcję, a przewiduje zmianę obserwacji i nagrodę. Zmianę przewiduje się łatwiej niż cały nowy
+        stan. Prędkość i nagrodę dzielimy, żeby wszystkie liczby miały podobną skalę.
+      en: |
+        The network gets an observation and an action, and predicts the change of the observation and the reward. A change is
+        easier to predict than a whole new state. We divide the speed and the reward so that all numbers have a similar scale.
+    code: |
+      SCALE = T.tensor([1.0, 1.0, 8.0])
+      REWARD_SCALE = 10.0
+      network = M::MLP.new(in_features: 4, out_features: 4, num_cells: [128, 128], activation: :silu)
+      predict = lambda do |observation, action|
+        change, reward = network.forward(T.cat([observation / SCALE, action / 2.0], -1)).split([3, 1], -1)
+        [observation + (change * SCALE), reward * REWARD_SCALE]
+      end
+
+      optimizer = T::Optim::Adam.new(network.parameters, lr: 1e-3)
+      errors = Array.new(3000) do |step|
+        optimizer.param_groups.each { |group| group.options.lr = 1e-4 } if step == 2200
+        batch = buffer.sample
+        observation, reward = predict.call(batch[:observation], batch[:action])
+        error = ((observation - batch[:next, :observation]) / SCALE).square.mean +
+                ((reward - batch[:next, :reward]) / REWARD_SCALE).square.mean
+        optimizer.zero_grad
+        error.backward
+        optimizer.step
+        error.item
+      end
+      p errors.last < errors.first / 100
+    output: |
+      true
+  - title: { pl: Sieć jako środowisko, en: The network as an environment }
+    text:
+      pl: |
+        `ModelBasedEnv` zamienia sieć w zwykłe środowisko. Sprawdźmy jego wierność: wykonujemy te same 15 ruchów w prawdziwym
+        wahadle i w wyobrażonym, zaczynając z tego samego miejsca, i porównujemy obserwacje na końcu.
+      en: |
+        `ModelBasedEnv` turns the network into an ordinary environment. Let us check how faithful it is: we make the same
+        15 moves in the real pendulum and in the imagined one, starting from the same place, and compare the observations at
+        the end.
+    code: |
+      model = M::TensorDictModule.new(predict, in_keys: %i[observation action], out_keys: %i[observation reward])
+      observation_spec = RL::Data::Composite.new({ observation: RL::Data::Unbounded.new(shape: [3]) })
+      action_spec = RL::Data::Bounded.new(low: -2.0, high: 2.0, shape: [1])
+      imagined = RL::Envs::ModelBasedEnv.new(model, observation_spec: observation_spec, action_spec: action_spec)
+
+      real = RL::Envs::PendulumEnv.new(batch_size: [100], seed: 1).rollout(15)
+      moves = real[:action].unbind(1)
+      replay = ->(state) { state.set(:action, moves.shift) }
+      dream = T::NoGradGuard.new do
+        imagined.with_batch_size([100]).rollout(15, policy: replay, tensordict: real.unbind(1).first.select(:observation))
+      end
+      gap = (dream[:next, :observation] - real[:next, :observation]).select(1, -1).abs.mean.item
+      p gap < 0.2
+    output: |
+      true
+  - title: { pl: Planuj w wyobraźni, en: Plan in the imagination }
+    text:
+      pl: |
+        `CEMPlanner` w każdym kroku losuje 100 ciągów po 15 ruchów, sprawdza je w modelu, wybiera 10 najlepszych i losuje
+        ponownie w ich pobliżu. Wykonuje tylko pierwszy ruch najlepszego planu, a w następnym kroku planuje od nowa. Nie ma tu
+        żadnej uczonej polityki.
+      en: |
+        At every step `CEMPlanner` draws 100 sequences of 15 moves, tries them in the model, picks the 10 best and draws again
+        near them. It makes only the first move of the best plan and plans afresh in the next step. There is no trained policy
+        here at all.
+    code: |
+      planner = M::CEMPlanner.new(imagined, planning_horizon: 15, optim_steps: 3, num_candidates: 100, top_k: 10)
+      test_env = RL::Envs::PendulumEnv.new(batch_size: [10], seed: 2)
+      random, planned = [nil, planner].map do |policy|
+        test_env.rollout(200, policy: policy)[:next, :reward].sum([1]).mean.item
+      end
+      puts "random ≈ #{random.round}, planning ≈ #{planned.round}"
+      p planned > -350
+    output: |
+      random ≈ -1081, planning ≈ -123
+      true
+exercise:
+  text:
+    pl: |
+      Planista działa też na prawdziwym środowisku zamiast modelu. Utwórz `CEMPlanner` dla `RL::Envs::PendulumEnv.new` z tymi
+      samymi ustawieniami, rozegraj 100 kroków jednym wahadłem i sprawdź, czy na końcu stoi pionowo (kosinus większy niż 0,9).
+    en: |
+      The planner also works with the real environment instead of the model. Create a `CEMPlanner` for
+      `RL::Envs::PendulumEnv.new` with the same settings, play 100 steps with one pendulum and check whether it stands upright
+      at the end (a cosine above 0.9).
+  code: |
+    oracle = M::CEMPlanner.new(RL::Envs::PendulumEnv.new, planning_horizon: 15, optim_steps: 3, num_candidates: 100, top_k: 10)
+    swing = RL::Envs::PendulumEnv.new(seed: 3).rollout(100, policy: oracle)
+    p swing[:next, :observation][-1][0].item > 0.9
+  output: |
+    true

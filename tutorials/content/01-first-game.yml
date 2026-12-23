@@ -1,0 +1,91 @@
+id: first-game
+level: basic
+title: { pl: Pierwsza gra, en: Your first game }
+summary:
+  pl: Uruchom środowisko, wykonaj ruch i rozegraj całą grę losowymi akcjami.
+  en: Start an environment, make a move and play a whole game with random actions.
+steps:
+  - title: { pl: Zacznij grę, en: Start a game }
+    text:
+      pl: |
+        W uczeniu ze wzmocnieniem agent gra w grę zwaną środowiskiem: widzi obserwację, wybiera akcję i dostaje nagrodę.
+        CartPole to wózek z drążkiem, który trzeba utrzymać w pionie, przesuwając wózek w lewo albo w prawo.
+
+        We wszystkich tutorialach nadajemy modułowi `RbTorchRLAI` krótszą nazwę `RL`. Metoda `reset` zaczyna grę
+        i zwraca jej stan. Obserwacja to cztery liczby: położenie wózka, jego prędkość, kąt drążka i prędkość kątowa.
+        Ziarno (`seed`) ustala liczby losowe, więc zobaczysz te same wyniki co tutaj.
+      en: |
+        In reinforcement learning an agent plays a game called an environment: it sees an observation, chooses an action
+        and gets a reward. CartPole is a cart with a pole that must be kept upright by moving the cart left or right.
+
+        In all tutorials we give the `RbTorchRLAI` module a shorter name, `RL`. The `reset` method starts a game and
+        returns its state. The observation is four numbers: the cart position, its speed, the pole angle and its
+        angular speed. The seed fixes the random numbers, so you will see the same results as here.
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      RbTorchAI.manual_seed(0)
+
+      env = RL::Envs::CartPoleEnv.new(seed: 0)
+      state = env.reset
+      p state[:observation].sizes
+      p state[:done].item
+    output: |
+      [4]
+      false
+  - title: { pl: Wykonaj ruch, en: Make a move }
+    text:
+      pl: |
+        Akcja 0 pcha wózek w lewo, a 1 w prawo. Zapisujemy ją w stanie i wywołujemy `step`. Skutek ruchu trafia pod klucz
+        `:next`: nowa obserwacja, nagroda i informacja, czy gra się skończyła. W CartPole każdy krok daje nagrodę 1.
+      en: |
+        Action 0 pushes the cart to the left and 1 to the right. We store it in the state and call `step`. The result of
+        the move is stored under the `:next` key: a new observation, the reward, and whether the game is over.
+        In CartPole every step gives a reward of 1.
+    code: |
+      state[:action] = 1
+      step = env.step(state)
+      p step[:next, :reward].item
+      p step[:next, :done].item
+      p step[:next, :observation][1].item.positive?
+    output: |
+      1.0
+      false
+      true
+  - title: { pl: Rozegraj całą grę, en: Play a whole game }
+    text:
+      pl: |
+        Dodatnia prędkość z poprzedniego kroku oznacza, że wózek ruszył w prawo. Teraz `rollout` rozegra całą grę, wybierając
+        akcje losowo. Podajemy limit 500 kroków, ale drążek przewraca się znacznie wcześniej i wtedy gra się kończy.
+      en: |
+        The positive speed in the previous step means that the cart moved to the right. Now `rollout` plays a whole game,
+        choosing actions at random. We set a limit of 500 steps, but the pole falls much earlier and that ends the game.
+    code: |
+      game = env.rollout(500)
+      p game.size
+      p game[:next, :done][-1].item
+      p game[:next, :reward].sum.item
+    output: |
+      14
+      true
+      14.0
+exercise:
+  text:
+    pl: |
+      Rozegraj grę krok po kroku, zawsze pchając wózek w prawo. Stan następnego kroku daje `RL::Envs.step_mdp(step)`.
+      Ile kroków utrzymał się drążek?
+    en: |
+      Play a game step by step, always pushing the cart to the right. `RL::Envs.step_mdp(step)` gives the state for the
+      next step. How many steps did the pole stay up?
+  code: |
+    state = env.reset
+    count = 0
+    until state[:done].item
+      state[:action] = 1
+      state = RL::Envs.step_mdp(env.step(state))
+      count += 1
+    end
+    p count
+  output: |
+    9
