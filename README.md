@@ -24,12 +24,10 @@ Opis wszystkich klas i metod tworzy polecenie `bundle exec rake rdoc` w katalogu
 
 Potrzebujesz Ruby 3.1 lub nowszego i LibTorch 2.15.0. Najpierw zainstaluj rbtorch_ai według
 [instrukcji dla Linuksa](https://github.com/InzLukaszFuszara/RbTorch_AI/blob/main/BUILDING_LINUX.md) albo
-[dla Windows](https://github.com/InzLukaszFuszara/RbTorch_AI/blob/main/BUILDING_WINDOWS.md). Gem nie jest jeszcze
-opublikowany na rubygems.org, więc zbuduj go z repozytorium:
+[dla Windows](https://github.com/InzLukaszFuszara/RbTorch_AI/blob/main/BUILDING_WINDOWS.md). Potem:
 
 ```sh
-gem build rbtorchrl_ai.gemspec
-gem install rbtorchrl_ai-1.0.0.gem
+gem install rbtorchrl_ai
 ```
 
 ## Pierwsze kroki
