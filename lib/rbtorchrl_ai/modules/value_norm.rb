@@ -80,5 +80,36 @@ module RbTorchRLAI
         @state = { mean: mean + (change * count / total), squares: squares, count: total }
       end
     end
+
+    # Skala jako odległość między dwoma kwantylami celów, uśredniana w czasie (Dreamer V3).
+    #
+    # rate: waga nowych celów. min_scale: małe wartości nie są powiększane. center: odejmuje też dolny kwantyl.
+    class PercentileValueNorm < ValueNorm
+      def initialize(quantiles: [0.05, 0.95], rate: 0.01, min_scale: 1.0, center: false, **options)
+        super(**options)
+        low, high = quantiles
+        unless low >= 0 && low < high && high <= 1
+          raise ArgumentError, "quantiles must satisfy 0 <= low < high <= 1, got #{quantiles.inspect}"
+        end
+
+        @quantiles = T.tensor([low.to_f, high.to_f])
+        @rate = rate
+        @min_scale = min_scale
+        @center = center
+        @state = { low: T.zeros(@shape), high: T.zeros(@shape) }
+      end
+
+      def low = @state[:low]
+      def high = @state[:high]
+      def mean = @center ? low : T.zeros(@shape)
+      def scale = (high - low).clamp_min(@min_scale)
+
+      private
+
+      def accumulate(rows)
+        fresh = T.quantile(rows, @quantiles.to(rows.dtype), 0).unbind(0)
+        @state = { low: low.lerp(fresh.first, @rate), high: high.lerp(fresh.last, @rate) }
+      end
+    end
   end
 end

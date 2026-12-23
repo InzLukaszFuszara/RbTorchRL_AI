@@ -20,7 +20,7 @@ Każda wersja jest gotowa, gdy:
 | [0.6.0](#060--uczenie-offline-i-duże-bufory) | Uczenie offline i duże bufory | gotowa |
 | [0.7.0](#070--wiele-agentów) | Wiele agentów | gotowa |
 | [0.8.0](#080--modele-świata-i-planowanie) | Modele świata i planowanie | gotowa |
-| [0.9.0](#090--dreamer-v3-i-td-mpc2) | Dreamer V3 i TD-MPC2 | planowana |
+| [0.9.0](#090--dreamer-v3-i-td-mpc2) | Dreamer V3 i TD-MPC2 | gotowa |
 | [0.10.0](#0100--gpu-trenery-i-logowanie) | GPU, trenery i logowanie | planowana |
 | [1.0.0](#100--stabilne-api) | Stabilne API | planowana |
 
@@ -97,9 +97,9 @@ Każda wersja jest gotowa, gdy:
 
 ## 0.9.0 – Dreamer V3 i TD-MPC2
 
-- [ ] Sieci RSSM i straty Dreamer V3
-- [ ] Sieci, planer i `TdMpc2Loss`
-- [ ] Przykład, w którym Dreamer uczy się sterowania
+- [x] Sieci RSSM i straty Dreamer V3
+- [x] Sieci, planer i `TdMpc2Loss`
+- [x] Przykład, w którym Dreamer uczy się sterowania
 
 ## 0.10.0 – GPU, trenery i logowanie
 
@@ -108,6 +108,7 @@ Każda wersja jest gotowa, gdy:
 - [ ] Zapis i wznowienie całego treningu razem z buforem i kolektorem
 - [ ] `TensorboardLogger`, nagrywanie obrazu środowiska
 - [ ] `KLAdaptiveLR`, wczesne zatrzymanie PPO, okresowa ocena polityki
+- [ ] `TdMpc2Trainer` i `DreamerV3Trainer`, sieci Dreamer V3 dla obrazów i akcji dyskretnych
 - [ ] Profilowanie i pomiar szybkości względem TorchRL
 
 ## 1.0.0 – stabilne API
