@@ -99,7 +99,7 @@ module RbTorchRLAI
       end
 
       def merge(done, old, new)
-        new.set(:reward, new.get(:reward) + old.get(:reward))
+        parent.base_env.reward_keys.each { |key| new.set(key, new.get(key) + old.get(key)) }
         new.named_apply do |key, value|
           mask = value.dim == parent.batch_size.size ? done.squeeze(-1) : done
           Ops.where_right(mask, old.get(key), value)

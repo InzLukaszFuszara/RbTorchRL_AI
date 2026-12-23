@@ -68,7 +68,7 @@ module RbTorchRLAI
 
       # Wpisy zwracane przez reset środowiska, bez nagrody i wyników polityki.
       def own_entries(dict)
-        @keys ? dict.select(*@keys, strict: false) : dict.exclude(:reward)
+        @keys ? dict.select(*@keys, strict: false) : dict.exclude(*reward_keys)
       end
 
       # Słowniki wejściowe tylko tych środowisk, które wymagają resetu.

@@ -12,14 +12,16 @@ module RbTorchRLAI
 
     # Przesuwa słownik o krok: wpisy z :next trafiają na pierwszy poziom.
     #
-    # Nagroda i akcja są domyślnie pomijane, a pozostałe klucze pierwszego poziomu zachowane.
+    # Nagroda i akcja są domyślnie pomijane, a pozostałe klucze pierwszego poziomu zachowane. action_key i reward_key to
+    # klucz albo tablica kluczy.
     def step_mdp(dict, keep_other: true, exclude_reward: true, exclude_done: false, exclude_action: true,
                  action_key: :action, reward_key: :reward)
-      kept_action = exclude_action ? [] : [action_key]
-      base = keep_other ? dict.exclude(:next, reward_key, *DONE_KEYS) : dict.select(*kept_action, strict: false)
-      base.delete(action_key) if exclude_action
+      actions = Keys.list(action_key)
+      rewards = Keys.list(reward_key)
+      base = keep_other ? dict.exclude(:next, *rewards, *DONE_KEYS) : dict.select(*actions, strict: false)
+      actions.each { |key| base.delete(key) } if exclude_action
       hidden = exclude_done ? DONE_KEYS.dup : []
-      hidden << reward_key if exclude_reward
+      hidden.concat(rewards) if exclude_reward
       base.update(dict.get(:next).exclude(*hidden))
     end
 

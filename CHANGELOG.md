@@ -1,5 +1,17 @@
 # Zmiany
 
+## 0.7.0
+
+Niewydana na rubygems.org.
+
+- `EnvBase` przyjmuje `action_spec` i `reward_spec` z wpisami grup agentów.
+- `MultiAgentMLP` i `MultiAgentConvNet`: wspólne albo osobne wagi, obserwacje własne albo całego zespołu.
+- `VDNMixer` i `QMixer` z `QMixerLoss`.
+- `MAPPOLoss` i `IPPOLoss` z estymatorem `MultiAgentGAE` oraz normalizacją wartości `PopArtValueNorm`
+  i `RunningValueNorm`.
+- `SpreadEnv`: gra zespołowa ze wspólną nagrodą i przykład `examples/mappo_spread.rb`.
+- `QValueActor` ma opcję `out_keys`, `PPOLoss` opcję `normalize_advantage_exclude_dims`, a `Trainer` opcję `reward_key`.
+
 ## 0.6.0
 
 Niewydana na rubygems.org.

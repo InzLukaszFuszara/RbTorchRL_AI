@@ -7,6 +7,9 @@ module RbTorchRLAI
     # Podklasa ustawia specyfikacje (z kształtem zaczynającym się od batch_size) i definiuje:
     # * reset_env(dict) – słownik z obserwacją początkową,
     # * step_env(dict) – słownik z obserwacją, :reward i :terminated (opcjonalnie :truncated i :done).
+    #
+    # Środowisko wielu agentów podaje action_spec, a w razie potrzeby też reward_spec, jako Composite z wpisami grup,
+    # np. { agents: { action: Categorical.new(5, shape: [n_agents]) } }. Wpisy :done dotyczą całego środowiska.
     class EnvBase
       attr_reader :batch_size, :observation_spec, :action_spec, :reward_spec, :done_spec, :generator
 
@@ -41,7 +44,7 @@ module RbTorchRLAI
       # Wykonuje krok i zwraca parę: pełny słownik oraz słownik wejściowy następnego kroku (po ewentualnym resecie).
       def step_and_maybe_reset(dict)
         step(dict)
-        following = Envs.step_mdp(dict)
+        following = next_input(dict)
         done = following.get(:done)
         return [dict, following] unless done.any.item
 
@@ -54,7 +57,17 @@ module RbTorchRLAI
       # Dodaje losową akcję, zgodną z maską ze słownika.
       def rand_action(dict = TensorDict.new({}, batch_size))
         mask = dict.get(action_mask_key, nil) if action_mask_key
-        dict.set(:action, mask ? action_spec.masked_rand(mask) : action_spec.rand)
+        each_action { |key, spec| dict.set(key, mask ? spec.masked_rand(mask) : spec.rand) }
+        dict
+      end
+
+      # Klucze wszystkich akcji i nagród: [:action] albo klucze wpisów grup agentów.
+      def action_keys = action_spec.is_a?(Data::Composite) ? action_spec.keys(nested: true, leaves: true) : [:action]
+      def reward_keys = reward_spec.is_a?(Data::Composite) ? reward_spec.keys(nested: true, leaves: true) : [:reward]
+
+      # Opis nagrody o podanym kluczu.
+      def reward_spec_of(key)
+        reward_spec.is_a?(Data::Composite) ? reward_spec[*Array(key)] : reward_spec
       end
 
       def rand_step(dict = reset)
@@ -79,9 +92,9 @@ module RbTorchRLAI
       # Specyfikacje wyjść pogrupowane według wpisu słownika: nil to pierwszy poziom.
       def output_specs
         following = observation_spec.clone.update(done_spec)
-        following[:reward] = reward_spec
+        reward_keys.each { |key| following[*Array(key)] = reward_spec_of(key) }
         root = observation_spec.clone.update(done_spec)
-        root[:action] = action_spec
+        each_action { |key, spec| root[*Array(key)] = spec }
         { nil => root, next: following }
       end
 
@@ -107,6 +120,17 @@ module RbTorchRLAI
 
       attr_writer :observation_spec, :action_spec, :reward_spec, :done_spec
 
+      def each_action(&)
+        return yield(:action, action_spec) unless action_spec.is_a?(Data::Composite)
+
+        action_spec.each_leaf(&)
+      end
+
+      # Słownik wejściowy następnego kroku.
+      def next_input(dict)
+        Envs.step_mdp(dict, action_key: action_keys, reward_key: reward_keys)
+      end
+
       def advance(acted, steps, break_when_any_done)
         unless break_when_any_done
           full, following = step_and_maybe_reset(acted)
@@ -115,7 +139,7 @@ module RbTorchRLAI
         end
 
         steps << step(acted)
-        acted.get(%i[next done]).any.item ? nil : Envs.step_mdp(acted)
+        acted.get(%i[next done]).any.item ? nil : next_input(acted)
       end
 
       # Uzupełnia brakujące wpisy końca epizodu.

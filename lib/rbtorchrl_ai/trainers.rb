@@ -19,10 +19,11 @@ module RbTorchRLAI
 
       # preprocess: obiekt z metodą call, np. estymator GAE.
       # learning_starts: liczba kroków przed pierwszą optymalizacją.
+      # reward_key: wpis nagrody do dziennika, np. [:agents, :reward].
       # flatten: false zapisuje w buforze całe sekwencje [czas] zamiast kroków, np. dla sieci rekurencyjnych.
       def initialize(collector:, loss:, optimizer:, replay_buffer:, optim_steps: 1, preprocess: nil,
                      target_updater: nil, clip_grad_norm: nil, clear_buffer: false, learning_starts: 0,
-                     logger: nil, log_interval: 1, flatten: true)
+                     logger: nil, log_interval: 1, flatten: true, reward_key: :reward)
         @collector = collector
         @loss = loss
         @optimizer = optimizer
@@ -34,7 +35,7 @@ module RbTorchRLAI
         @clear_buffer = clear_buffer
         @learning_starts = learning_starts
         @logger = logger
-        @log_interval = log_interval
+        @log_options = { interval: log_interval, reward: Keys.join(:next, reward_key) }
         @flatten = flatten
         @hooks = EVENTS.to_h { |event| [event, []] }
         @optim_count = @batch_count = 0
@@ -61,7 +62,7 @@ module RbTorchRLAI
         losses = optimize if collector.frames >= @learning_starts
         replay_buffer.clear if @clear_buffer && losses
         @batch_count += 1
-        log(batch, losses) if @logger && (@batch_count % @log_interval).zero?
+        log(batch, losses) if @logger && (@batch_count % @log_options[:interval]).zero?
         emit(:batch_done, batch)
         losses
       end
@@ -114,7 +115,7 @@ module RbTorchRLAI
 
       def log(batch, losses)
         step = collector.frames
-        @logger.log_scalar('reward', batch.get(%i[next reward]).mean.item, step: step)
+        @logger.log_scalar('reward', batch.get(@log_options[:reward]).mean.item, step: step)
         finished_returns(batch)&.then { |value| @logger.log_scalar('episode_reward', value, step: step) }
         losses&.each_leaf { |key, tensor| @logger.log_scalar(key, tensor.item, step: step) if tensor.numel == 1 }
       end

@@ -43,12 +43,14 @@ module RbTorchRLAI
       end
 
       def transform_observation_spec(spec)
-        each_pair { |from, to| spec[*Array(to)] = transform_spec(spec[*Array(from)]) if spec.key?(from) }
-        spec
+        transform_specs(spec, in_keys.zip(out_keys))
       end
 
       def transform_reward_spec(spec)
-        in_keys.zip(out_keys).include?(%i[reward reward]) ? transform_spec(spec) : spec
+        replaced = in_keys.zip(out_keys).select { |from, to| from == to }
+        return transform_specs(spec.clone, replaced) if spec.is_a?(Data::Composite)
+
+        replaced.include?(%i[reward reward]) ? transform_spec(spec) : spec
       end
 
       def transform_action_spec(spec)
@@ -56,6 +58,11 @@ module RbTorchRLAI
       end
 
       private
+
+      def transform_specs(spec, pairs)
+        pairs.each { |from, to| spec[*Array(to)] = transform_spec(spec[*Array(from)]) if spec.key?(from) }
+        spec
+      end
 
       def transform_entries(dict)
         each_pair { |from, to| dict.set(to, apply_transform(dict.get(from))) if dict.key?(from) }

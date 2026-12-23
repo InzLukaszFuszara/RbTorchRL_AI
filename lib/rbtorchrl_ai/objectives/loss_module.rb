@@ -19,7 +19,8 @@ module RbTorchRLAI
     class LossModule
       # Domyślne hiperparametry estymatorów wartości.
       ESTIMATOR_DEFAULTS = { td0: { gamma: 0.99 }, td1: { gamma: 0.99 }, td_lambda: { gamma: 0.99, lmbda: 0.95 },
-                             gae: { gamma: 0.99, lmbda: 0.95 }, vtrace: { gamma: 0.99 } }.freeze
+                             gae: { gamma: 0.99, lmbda: 0.95 },
+                             multi_agent_gae: { gamma: 0.99, lmbda: 0.95 }, vtrace: { gamma: 0.99 } }.freeze
       DEFAULT_KEYS = { action: :action, reward: :reward, done: :done, terminated: :terminated,
                        priority: :td_error, priority_weight: :priority_weight }.freeze
 

@@ -6,10 +6,12 @@ module RbTorchRLAI
     #
     # Słownik musi zawierać :action_log_prob (ProbabilisticActor z return_log_prob: true).
     class PPOLoss < PolicyGradientLoss
-      # normalize_advantage: standaryzuje przewagę w partii.
-      def initialize(actor_network, critic_network, normalize_advantage: false, **options)
+      # normalize_advantage: standaryzuje przewagę w partii, osobno dla wymiarów normalize_advantage_exclude_dims.
+      def initialize(actor_network, critic_network, normalize_advantage: false, normalize_advantage_exclude_dims: [],
+                     **options)
         super(actor_network, critic_network, **options)
         @normalize_advantage = normalize_advantage
+        @exclude_dims = normalize_advantage_exclude_dims
       end
 
       def call(dict)
@@ -29,7 +31,9 @@ module RbTorchRLAI
 
       def advantage(dict)
         value = dict.get(tensor_keys[:advantage])
-        @normalize_advantage && value.numel > 1 ? Objectives.standardize(value) : value
+        return value unless @normalize_advantage && value.numel > 1
+
+        Objectives.standardize(value, exclude_dims: @exclude_dims)
       end
     end
 

@@ -58,15 +58,15 @@ module RbTorchRLAI
 
       def initialize(in_key: :reward, out_key: :episode_reward)
         super()
-        @source = in_key
-        @target = out_key
+        @source = Keys.unravel(in_key)
+        @target = Keys.unravel(out_key)
       end
 
       # Suma narastająca jest liczona tylko w środowisku.
       def call(dict) = dict
 
       def reset(_dict, fresh)
-        fresh.set(target, parent.base_env.reward_spec.zero)
+        fresh.set(target, parent.base_env.reward_spec_of(source).zero)
       end
 
       def step(dict, following)
@@ -74,8 +74,8 @@ module RbTorchRLAI
       end
 
       def transform_observation_spec(spec)
-        reward = parent.base_env.reward_spec
-        spec[target] = Data::Unbounded.new(shape: reward.shape, dtype: reward.dtype)
+        reward = parent.base_env.reward_spec_of(source)
+        spec[*Array(target)] = Data::Unbounded.new(shape: reward.shape, dtype: reward.dtype)
         spec
       end
     end

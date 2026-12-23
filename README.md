@@ -15,7 +15,7 @@ opublikowany na rubygems.org, więc zbuduj go z repozytorium:
 
 ```sh
 gem build rbtorchrl_ai.gemspec
-gem install rbtorchrl_ai-0.6.0.gem
+gem install rbtorchrl_ai-0.7.0.gem
 ```
 
 ## Pierwsze kroki
@@ -63,6 +63,7 @@ wątku CPU. Inne ziarno daje inny wynik, a DQN waha się najbardziej.
 | `ruby -Ilib examples/recurrent_ppo_cartpole.rb` | 100 000 | 54 s | bez prędkości w obserwacji: średnio 500 z 500 kroków, a sieć bez pamięci 42 |
 | `ruby -Ilib examples/dqn_pixels_catch.rb` | 20 000 | 29 s | z obrazu: 100% złapanych piłek, losowa polityka 24% |
 | `ruby -Ilib examples/offline_iql_pendulum.rb` | 0, zbiór 40 000 kroków | 77 s | średnia suma nagród -135, w zbiorze -1084, a klonowanie zachowania -1443 |
+| `ruby -Ilib examples/mappo_spread.rb` | 600 000 | 112 s | trzej współpracujący agenci: średnia suma nagród -29,5, losowe ruchy -53,6 |
 
 Przykład `parallel_ppo_gymnasium.rb` zbiera dane w czterech procesach i wymaga Pythona z Gymnasium i MuJoCo. Dla
 `Hopper-v5` po 200 000 kroków średnia suma nagród wzrosła z 9 do 1597 w 252 s.
@@ -73,9 +74,9 @@ Przykład `parallel_ppo_gymnasium.rb` zbiera dane w czterech procesach i wymaga 
 | --- | --- |
 | `TensorDict` | zagnieżdżone klucze, indeksowanie, zmiana kształtu, `stack`, `cat`, zapis na dysk |
 | `Data` | specyfikacje: `Unbounded`, `Bounded`, `Categorical`, `OneHot`, `MultiCategorical`, `MultiOneHot`, `Binary`, `Composite`; `ReplayBuffer` i `PrioritizedReplayBuffer`; próbkowanie losowe, bez zwracania, priorytetowe i fragmentami trajektorii; `LazyMemmapStorage`, `ReplayBufferEnsemble`, `Datasets` (Minari i D4RL); `MultiStep`, `BurnInTransform`, `ActionChunkTransform` |
-| `Envs` | `PendulumEnv`, `CartPoleEnv`, `TicTacToeEnv`, `CatchEnv` (obserwacja jest obrazem), `SerialEnv`, `ParallelEnv`, `GymnasiumEnv`, `GymLikeEnv` (dla obiektów Ruby z interfejsem Gymnasium), `TransformedEnv` i 38 transformacji, `check_env_specs`, `step_mdp` |
-| `Modules` | `MLP`, `ConvNet`, `DuelingMLP`, `NoisyLinear`, `LSTMModule`, `GRUModule`, `BatchRenorm1d`, `Actor`, `ValueOperator`, `ProbabilisticActor`, `QValueActor`, `DistributionalQValueActor`, `DecisionTransformer`, `DTActor`, `OnlineDTActor`, `DiffusionActor`, `FlowMatchingPolicy`, `OneStepPolicy`, `ACTModel`; rozkłady `IndependentNormal`, `TanhNormal`, `TruncatedNormal`, `Ordinal`, `Composite`, `Categorical`, `OneHotCategorical`, `Delta`; eksploracja epsilon-zachłanna, gaussowska i Ornsteina-Uhlenbecka |
-| `Objectives` | DQN, Double DQN i C51, DDPG, TD3, TD3+BC, SAC, dyskretny SAC, REDQ, CrossQ, TQC, CQL i IQL (także dla akcji dyskretnych), REINFORCE, A2C, PPO (podstawowe, z obcinaniem, z karą KL), BC, Decision Transformer (`DTLoss`, `OnlineDTLoss`), `DiffusionBCLoss`, `FQLLoss`, `ACTLoss`; estymatory TD(0), TD(1), TD(lambda), GAE i V-trace; `SoftUpdate`, `HardUpdate` |
+| `Envs` | `PendulumEnv`, `CartPoleEnv`, `TicTacToeEnv`, `CatchEnv` (obserwacja jest obrazem), `SpreadEnv` (gra zespołowa), `SerialEnv`, `ParallelEnv`, `GymnasiumEnv`, `GymLikeEnv` (dla obiektów Ruby z interfejsem Gymnasium), `TransformedEnv` i 38 transformacji, `check_env_specs`, `step_mdp` |
+| `Modules` | `MLP`, `ConvNet`, `DuelingMLP`, `NoisyLinear`, `LSTMModule`, `GRUModule`, `BatchRenorm1d`, `Actor`, `ValueOperator`, `ProbabilisticActor`, `QValueActor`, `DistributionalQValueActor`, `DecisionTransformer`, `DTActor`, `OnlineDTActor`, `DiffusionActor`, `FlowMatchingPolicy`, `OneStepPolicy`, `ACTModel`, `MultiAgentMLP`, `MultiAgentConvNet`, `VDNMixer`, `QMixer`, `PopArtValueNorm`, `RunningValueNorm`; rozkłady `IndependentNormal`, `TanhNormal`, `TruncatedNormal`, `Ordinal`, `Composite`, `Categorical`, `OneHotCategorical`, `Delta`; eksploracja epsilon-zachłanna, gaussowska i Ornsteina-Uhlenbecka |
+| `Objectives` | DQN, Double DQN i C51, DDPG, TD3, TD3+BC, SAC, dyskretny SAC, REDQ, CrossQ, TQC, CQL i IQL (także dla akcji dyskretnych), REINFORCE, A2C, PPO (podstawowe, z obcinaniem, z karą KL), BC, Decision Transformer (`DTLoss`, `OnlineDTLoss`), `DiffusionBCLoss`, `FQLLoss`, `ACTLoss`, `QMixerLoss` (QMIX i VDN), `MAPPOLoss`, `IPPOLoss`; estymatory TD(0), TD(1), TD(lambda), GAE, GAE wielu agentów i V-trace; `SoftUpdate`, `HardUpdate` |
 | `Collectors`, `Trainers`, `Record` | `Collector`, `MultiSyncCollector`, `MultiAsyncCollector`, `split_trajectories`, `Trainer` ze zdarzeniami i zapisem stanu, `CSVLogger`, `ConsoleLogger` |
 
 ## Własna sieć
@@ -193,12 +194,35 @@ buffer = RL::Data::ReplayBuffer.new(storage: storage, batch_size: 256)
 
 Most sprawdzono z Minari 0.6.0 i h5py 3.16.0 na zbiorach utworzonych lokalnie, bez pobierania z serwera Minari.
 
+## Wielu agentów
+
+Dane agentów trafiają do wspólnego wpisu, np. `:agents`, z wymiarem agentów za wymiarami wsadu. Środowisko podaje wtedy
+`action_spec` jako `Composite`, a w razie potrzeby tak samo `reward_spec`. Koniec epizodu jest wspólny dla wszystkich.
+
+```ruby
+env = RL::Envs::SpreadEnv.new(n_agents: 3, batch_size: [4])
+network = RL::Modules::MultiAgentMLP.new(in_features: 14, out_features: 5, n_agents: 3,
+                                         centralized: false,  # każdy agent widzi tylko swoje obserwacje
+                                         share_params: true)  # wszyscy mają wspólne wagi
+values = %i[action_value action chosen_action_value].map { |key| [:agents, key] }
+actor = RL::Modules::QValueActor.new(network, in_keys: [%i[agents observation]], out_keys: values,
+                                              action_space: :categorical)
+mixer = RL::Modules::TensorDictModule.new(RL::Modules::QMixer.new(state_shape: 18, n_agents: 3),
+                                          in_keys: [values.last, :state], out_keys: [:chosen_action_value])
+data = env.rollout(50, policy: actor)
+loss = RL::Objectives::QMixerLoss.new(actor, mixer).call(data)
+p data[:agents, :action].sizes
+```
+
+`MAPPOLoss` uczy polityki z krytykiem, który widzi wszystkich agentów, a `IPPOLoss` z krytykiem osobnym dla każdego.
+Kompletny przykład to [examples/mappo_spread.rb](examples/mappo_spread.rb).
+
 ## Zgodność z TorchRL
 
 Plik `test/fixtures/torchrl.json` zawiera wyniki oryginalnego TorchRL 0.15.0 z torch 2.15.0. Testy porównują z nim
-32 warianty funkcji straty (wartości, gradienty wszystkich wag i priorytety), estymatory wartości, rozkłady,
+38 wariantów funkcji straty (wartości, gradienty wszystkich wag i priorytety), estymatory wartości, rozkłady,
 LSTM i GRU w obu trybach, rekurencyjne PPO, `split_trajectories`, transformacje obrazów i akcji, `TicTacToeEnv`,
-`ActionChunkTransform`, `MultiStep` i `PendulumEnv`. Dopuszczalna różnica wynosi 1e-4, dla gradientów Decision
+`ActionChunkTransform`, `MultiStep`, `PendulumEnv`, sieci wielu agentów i normalizację wartości. Dopuszczalna różnica wynosi 1e-4, dla gradientów Decision
 Transformera, dyfuzji i ACT większych od 1 jest względna, a dla `MultiStep` i wahadła 1e-5.
 
 Świadome różnice:
@@ -233,6 +257,10 @@ Transformera, dyfuzji i ACT większych od 1 jest względna, a dla `MultiStep` i 
   i dodaje do partii osobny wymiar.
 - `ACTLoss#total` zwraca `loss_act`, bo pozostałe wpisy to jego składniki.
 - `FQLLoss` ogranicza akcje do granic `low` i `high` polityki, a nie zawsze do przedziału od -1 do 1.
+- `MAPPOLoss` i `IPPOLoss` biorą nazwy wpisów z aktora i krytyka, więc `set_keys` jest potrzebne tylko dla nagrody
+  osobnej dla każdego agenta.
+- `SpreadEnv` nie ma odpowiednika w TorchRL. Zasady pochodzą z `simple_spread`, ale zderzenie pary agentów odejmuje
+  1 od wspólnej nagrody, a agenci się nie odpychają.
 - `CartPoleEnv` nie ma odpowiednika w TorchRL, który korzysta z Gymnasium. Równania i progi są takie jak w `CartPole-v1`.
 
 ## Rozwój
