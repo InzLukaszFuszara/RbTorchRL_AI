@@ -4,8 +4,10 @@ module RbTorchRLAI
   module Data
     # Wybiera pozycje próbek. sample zwraca parę: tablica pozycji i Hash dodatkowych wpisów.
     class Sampler
+      # Generator Random, z którego korzysta losowanie.
       attr_accessor :random
 
+      # seed: ziarno; bez niego pochodzi z globalnego generatora LibTorch.
       def initialize(seed: nil)
         @random = Random.new(seed || Ops.random_seed)
       end

@@ -24,6 +24,7 @@ module RbTorchRLAI
         result
       end
 
+      # Te same dane bez śledzenia gradientu.
       def detach
         apply(&:detach)
       end

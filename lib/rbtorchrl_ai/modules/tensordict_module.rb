@@ -25,11 +25,13 @@ module RbTorchRLAI
       # Moduły eksploracji wewnątrz obiektu.
       def explorations = []
 
+      # Włącza tryb uczenia, a przy enabled: false tryb oceny.
       def train(enabled: true)
         networks.each { |network| network.train(enabled) }
         self
       end
 
+      # Włącza tryb oceny.
       def eval
         train(enabled: false)
       end
@@ -65,6 +67,7 @@ module RbTorchRLAI
     class TensorDictModule
       include ModuleState
 
+      # Sieć albo inny obiekt z metodą call.
       attr_reader :network, :in_keys, :out_keys
 
       # network to Nn::Module albo Proc. Kilka wyników zwraca się jako tablicę.
@@ -114,6 +117,7 @@ module RbTorchRLAI
       extend Forwardable
       include ModuleState
 
+      # Moduły w kolejności wywołania.
       attr_reader :modules
 
       # Opis akcji ostatniego modułu.

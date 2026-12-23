@@ -4,8 +4,10 @@ module RbTorchRLAI
   module Envs
     # Średnia i wariancja wszystkich dotychczasowych danych. shape: kształt jednego elementu.
     class RunningMeanStd
+      # Średnia, wariancja i liczba uwzględnionych elementów.
       attr_reader :mean, :var, :count
 
+      # epsilon: początkowa liczba elementów, która chroni przed dzieleniem przez zero.
       def initialize(shape: [], epsilon: 1e-4)
         @shape = Array(shape)
         @mean = T.zeros(@shape)
@@ -13,6 +15,7 @@ module RbTorchRLAI
         @count = epsilon
       end
 
+      # Uwzględnia nowe elementy o kształcie [*wsad, *shape].
       def update(values)
         rows = values.detach.to(:float32).reshape([-1, *@shape])
         size = rows.size(0)
@@ -37,11 +40,13 @@ module RbTorchRLAI
         self
       end
 
+      # Odejmuje średnią i dzieli przez odchylenie.
       def normalize(values)
         follow(values)
         (values.to(:float32) - mean) / std
       end
 
+      # Odchylenie standardowe.
       def std = var.clamp_min(1e-8).sqrt
 
       private
@@ -58,6 +63,7 @@ module RbTorchRLAI
     # target_network. Rzadko odwiedzane stany mają większy błąd. predictor_network uczy Objectives::RNDLoss z tymi
     # samymi sieciami i obs_rms.
     class RNDTransform < Transform
+      # Sieci oraz statystyki obserwacji i nagród (nil, gdy normalizacja jest wyłączona).
       attr_reader :target_network, :predictor_network, :obs_rms, :reward_rms
       # false zatrzymuje aktualizację statystyk, np. przy ocenie polityki.
       attr_accessor :updating

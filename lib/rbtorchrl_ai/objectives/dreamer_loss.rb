@@ -69,6 +69,7 @@ module RbTorchRLAI
     # Wejściem jest world_data z DreamerModelLoss, a env to ModelBasedEnv z obserwacjami :state i :belief.
     # imagined_data z ostatniego wywołania jest wejściem DreamerValueLoss.
     class DreamerActorLoss < LossModule
+      # Polityka, krytyk, środowisko wyobrażone i trajektorie z ostatniego wywołania.
       attr_reader :actor_model, :value_model, :env, :imagined_data
 
       # imagination_horizon: długość trajektorii. discount_loss: dalsze kroki mają mniejszą wagę.
@@ -119,6 +120,7 @@ module RbTorchRLAI
 
     # Uczenie krytyka Dreamer: wartości stanów z imagined_data mają zgadzać się z :lambda_target.
     class DreamerValueLoss < LossModule
+      # Uczony krytyk.
       attr_reader :value_model
 
       def initialize(value_model, value_loss: :l2, discount_loss: true, gamma: 0.99)

@@ -31,8 +31,10 @@ module RbTorchRLAI
     #
     # Dla wpisu wieloelementowego (np. całej trajektorii) wartości są sumowane.
     class MaxValueWriter
+      # Wpis, według którego wybierane są elementy.
       attr_reader :rank_key
 
+      # rank_key: wpis, według którego wybierane są elementy.
       def initialize(rank_key: %i[next reward])
         @rank_key = rank_key
         @ranks = []
@@ -51,6 +53,7 @@ module RbTorchRLAI
         end
       end
 
+      # Liczba zapisanych elementów.
       def cursor
         @ranks.size
       end

@@ -7,7 +7,9 @@ module RbTorchRLAI
     #
     # Ma te same metody co optymalizatory LibTorch używane przez Trainer.
     class DreamerV3Optimizer
+      # Optymalizowane wagi i liczba wykonanych kroków.
       attr_reader :parameters, :steps
+      # Krok uczenia.
       attr_accessor :lr
 
       # agc: największa norma gradientu jako część normy wag; 0 wyłącza ograniczenie. warmup_steps: liczba kroków,
@@ -27,6 +29,7 @@ module RbTorchRLAI
         @squares, @momenta = Array.new(2) { parameters.map { |parameter| T.zeros_like(parameter).detach } }
       end
 
+      # Zeruje gradienty.
       def zero_grad
         parameters.each { |parameter| parameter.grad&.zero_ }
       end
@@ -41,6 +44,7 @@ module RbTorchRLAI
         end
       end
 
+      # Zapisuje stan do pliku.
       def save(path)
         state = TensorDict.new({ steps: T.tensor(steps), lr: T.tensor(lr, dtype: :float64) })
         [@squares, @momenta].zip(%i[squares momenta]) do |tensors, name|
@@ -49,6 +53,7 @@ module RbTorchRLAI
         state.save(path)
       end
 
+      # Wczytuje stan zapisany przez save.
       def load(path)
         state = TensorDict.load(path)
         @steps = state.get(:steps).item
@@ -83,22 +88,29 @@ module RbTorchRLAI
 
     # Kilka optymalizatorów zapisywanych i wczytywanych razem.
     class OptimizerGroup
+      # Połączone optymalizatory.
       attr_reader :optimizers
 
+      # optimizers: optymalizatory o osobnych parametrach.
       def initialize(*optimizers)
         @optimizers = optimizers
       end
 
+      # Optymalizator o podanym numerze.
       def [](index) = optimizers.fetch(index)
       def parameters = optimizers.flat_map(&:parameters)
+      # Grupy parametrów wszystkich optymalizatorów.
       def param_groups = optimizers.flat_map { |optimizer| optimizer.param_groups.to_a }
+      # Zeruje gradienty wszystkich parametrów.
       def zero_grad = optimizers.each(&:zero_grad)
       def step = optimizers.each(&:step)
 
+      # Zapisuje stan każdego optymalizatora do pliku z jego numerem.
       def save(path)
         optimizers.each_with_index { |optimizer, index| optimizer.save("#{path}.#{index}") }
       end
 
+      # Wczytuje stan zapisany przez save.
       def load(path)
         optimizers.each_with_index { |optimizer, index| optimizer.load("#{path}.#{index}") }
         self

@@ -7,8 +7,10 @@ module RbTorchRLAI
     # Czas musi być ostatnim wymiarem wsadu. Wpis :next pochodzi z ostatniego sumowanego kroku,
     # a :steps_to_next_obs podaje liczbę kroków, z której korzystają estymatory wartości.
     class MultiStep
+      # Współczynnik dyskontowania i liczba sumowanych kroków.
       attr_reader :gamma, :n_steps
 
+      # gamma: współczynnik dyskontowania. n_steps: liczba sumowanych kroków.
       def initialize(gamma:, n_steps:)
         raise ArgumentError, "n_steps must be positive, got #{n_steps}" unless n_steps.positive?
         raise ArgumentError, "gamma must be in (0, 1], got #{gamma}" unless gamma.positive? && gamma <= 1

@@ -58,6 +58,7 @@ module RbTorchRLAI
     class DecisionTransformer < T::Nn::Module
       extend Rebuildable
 
+      # Liczba cech wewnątrz sieci.
       attr_reader :hidden_size
 
       # max_positions: największa liczba tokenów, czyli trzy razy liczba kroków.
@@ -160,6 +161,7 @@ module RbTorchRLAI
     class DecisionTransformerInferenceWrapper
       include ModuleState
 
+      # Polityka i liczba ostatnich kroków, które otrzymuje.
       attr_reader :policy, :inference_context
 
       # policy: moduł na TensorDict zapisujący out_action, np. Actor albo ProbabilisticActor.

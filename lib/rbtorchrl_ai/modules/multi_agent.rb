@@ -9,6 +9,7 @@ module RbTorchRLAI
     class MultiAgentNet < T::Nn::Module
       extend Rebuildable
 
+      # Liczba agentów, czy sieć widzi obserwacje wszystkich i czy agenci mają wspólne wagi.
       attr_reader :n_agents, :centralized, :share_params
 
       # Blok tworzy sieć jednego agenta.

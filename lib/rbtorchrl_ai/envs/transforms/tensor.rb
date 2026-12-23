@@ -4,8 +4,10 @@ module RbTorchRLAI
   module Envs
     # Zmienia typ wskazanych wpisów.
     class DTypeCast < Transform
+      # Typ wyniku.
       attr_reader :dtype
 
+      # dtype: typ wyniku, np. :float32.
       def initialize(dtype, in_keys: [:observation], out_keys: nil)
         super(in_keys: in_keys, out_keys: out_keys)
         @dtype = dtype

@@ -24,7 +24,7 @@ Każda wersja jest gotowa, gdy:
 | [0.10.0](#0100--trenery-wznawianie-i-logowanie) | Trenery, wznawianie i logowanie | gotowa |
 | [0.11.0](#0110--duże-modele-świata-i-pomiar-szybkości) | Duże modele świata i pomiar szybkości | gotowa |
 | [0.12.0](#0120--gpu) | GPU | kod gotowy, niesprawdzony na CUDA |
-| [1.0.0](#100--stabilne-api) | Stabilne API | planowana |
+| [1.0.0](#100--stabilne-api) | Stabilne API | kod gotowy, nieopublikowana |
 
 ## 0.1.0 – pełna ścieżka uczenia
 
@@ -128,10 +128,13 @@ Każda wersja jest gotowa, gdy:
 
 ## 1.0.0 – stabilne API
 
-- [ ] Tabela wszystkich publicznych klas TorchRL ze stanem w Ruby i uzasadnieniem pominięć
-- [ ] Dokumentacja RDoc każdej publicznej metody i strona z tutorialami
-- [ ] Testy na Ruby 3.1, 3.2, 3.3, 3.4 i 4.0, na Linuksie i Windows
-- [ ] Zasady zgodności wstecznej, publikacja 1.0.0
+- [x] [Tabela](docs/zgodnosc.md) wszystkich publicznych klas TorchRL ze stanem w Ruby i uzasadnieniem pominięć
+- [x] Opis każdej publicznej metody, tutoriale i test, który pilnuje kompletności
+- [x] [Zasady zgodności wstecznej](docs/wersje.md)
+- [x] Testy na Linuksie: Ruby 3.1, 3.2 i 3.3
+- [ ] Testy na Linuksie: Ruby 3.4 i 4.0 (workflow CI, uruchamiany ręcznie)
+- [ ] Testy na Windows
+- [ ] Publikacja 1.0.0 na rubygems.org
 
 ## Poza planem
 

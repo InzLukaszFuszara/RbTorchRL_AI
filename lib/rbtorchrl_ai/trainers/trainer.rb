@@ -16,6 +16,7 @@ module RbTorchRLAI
       # optymalizatora, batch_done po obsłużeniu partii, checkpoint na końcu, gdy stan jest gotowy do zapisu.
       EVENTS = %i[batch_collected after_loss after_optim batch_done checkpoint].freeze
 
+      # Części trenera oraz liczby wykonanych kroków optymalizacji i odebranych partii.
       attr_reader :collector, :loss, :optimizer, :replay_buffer, :logger, :optim_count, :batch_count
       # Ostatnie wartości miar i powód zatrzymania podany w request_stop.
       attr_reader :metrics, :stop_reason

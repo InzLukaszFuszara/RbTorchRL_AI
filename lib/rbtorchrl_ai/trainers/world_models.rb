@@ -26,6 +26,7 @@ module RbTorchRLAI
     #   trainer = DreamerV3Trainer.from_env(env, agent: agent, total_frames: 100_000)
     #   trainer.train
     class DreamerV3Trainer < SequenceTrainer
+      # Agent, którego sieci uczy trener.
       attr_accessor :agent
 
       # env: środowisko, dla którego powstał agent, jeszcze bez agent.prepare_env.

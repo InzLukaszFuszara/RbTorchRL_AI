@@ -39,6 +39,7 @@ module RbTorchRLAI
 
     # PPO z obcinaniem ilorazu do przedziału [1 - clip_epsilon, 1 + clip_epsilon].
     class ClipPPOLoss < PPOLoss
+      # Największa zmiana ilorazu prawdopodobieństw.
       attr_accessor :clip_epsilon
 
       def initialize(actor_network, critic_network, clip_epsilon: 0.2, **options)
@@ -66,6 +67,7 @@ module RbTorchRLAI
     #
     # Słownik musi zawierać parametry rozkładu starej polityki, które zapisuje ProbabilisticActor.
     class KLPENPPOLoss < PPOLoss
+      # Bieżąca waga kary KL.
       attr_reader :beta
 
       def initialize(actor_network, critic_network, dtarg: 0.01, beta: 1.0, increment: 2.0, decrement: 0.5,

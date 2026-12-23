@@ -8,8 +8,10 @@ module RbTorchRLAI
     #                                                                    out_keys: %i[action_pred mu log_var])
     #   ACTLoss.new(actor).call(batch) # batch z ActionChunkTransform
     class ACTLoss < LossModule
+      # Uczona polityka.
       attr_reader :actor_network
 
+      # kl_weight: waga rozbieżności rozkładu zmiennej ukrytej od normalnego.
       def initialize(actor_network, kl_weight: 10.0, reduction: :mean)
         super(reduction: reduction)
         @actor_network = actor_network

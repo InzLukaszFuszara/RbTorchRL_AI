@@ -4,6 +4,7 @@ module RbTorchRLAI
   module Objectives
     # Klonowanie zachowania dla DiffusionActor: uczy sieć przewidywać szum dodany do akcji ze zbioru.
     class DiffusionBCLoss < LossModule
+      # Uczona polityka.
       attr_reader :actor_network
 
       def initialize(actor_network, reduction: :mean)

@@ -18,6 +18,7 @@ module RbTorchRLAI
 
     # Ocena z AlphaZero. Wpis :prior_prob to prawdopodobieństwa akcji przed przeszukiwaniem.
     class PUCTScore < MCTSScore
+      # coefficient: waga premii za rzadkie odwiedziny.
       def initialize(coefficient: 5.0)
         super()
         @coefficient = coefficient
@@ -32,6 +33,7 @@ module RbTorchRLAI
 
     # Średni wynik powiększony o premię za rzadkie odwiedziny.
     class UCBScore < MCTSScore
+      # coefficient: waga premii za rzadkie odwiedziny.
       def initialize(coefficient: Math.sqrt(2))
         super()
         @coefficient = coefficient
@@ -50,6 +52,7 @@ module RbTorchRLAI
       UNVISITED = 3.4028234663852886e37
       private_constant :UNVISITED
 
+      # exploration_constant: waga premii za rzadkie odwiedziny.
       def initialize(exploration_constant: 2.0)
         super()
         @exploration = exploration_constant

@@ -4,6 +4,7 @@ module RbTorchRLAI
   module Envs
     # Normalizuje obserwacje: obs * scale + loc, a przy standard_normal: true (obs - loc) / scale.
     class ObservationNorm < Transform
+      # Przesunięcie i skala; nil przed wywołaniem init_stats.
       attr_reader :loc, :scale
 
       # Bez loc i scale wywołaj init_stats na transformacji należącej do środowiska.
@@ -44,6 +45,7 @@ module RbTorchRLAI
 
     # Łączy kilka wpisów wzdłuż ostatniego wymiaru.
     class CatTensors < Transform
+      # Łączone wpisy i wpis z wynikiem.
       attr_reader :sources, :target
 
       # del_keys: usuwa wpisy źródłowe.
@@ -82,6 +84,7 @@ module RbTorchRLAI
     #
     # Historia jest częścią słownika, więc transformacja działa też z częściowym resetem.
     class CatFrames < Transform
+      # Liczba łączonych obserwacji i wymiar łączenia.
       attr_reader :frames, :dim
 
       # padding: :same powtarza pierwszą obserwację, :constant wypełnia historię zerami.

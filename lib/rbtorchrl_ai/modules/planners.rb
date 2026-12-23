@@ -10,6 +10,7 @@ module RbTorchRLAI
     class MPCPlanner
       include ModuleState
 
+      # Środowisko, w którym sprawdzane są plany.
       attr_reader :env
 
       # planning_horizon: liczba planowanych kroków. optim_steps: liczba poprawek rozkładu akcji.

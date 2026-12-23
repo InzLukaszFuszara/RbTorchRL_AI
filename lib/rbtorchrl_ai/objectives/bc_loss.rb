@@ -7,8 +7,10 @@ module RbTorchRLAI
     # Polityka z rozkładem maksymalizuje prawdopodobieństwo akcji, a deterministyczna minimalizuje
     # odległość loss_function.
     class BCLoss < LossModule
+      # Uczona polityka.
       attr_reader :actor_network
 
+      # loss_function: odległość akcji polityki deterministycznej: :l2, :l1 albo :smooth_l1.
       def initialize(actor_network, loss_function: :l2, reduction: :mean)
         super(reduction: reduction)
         @actor_network = actor_network

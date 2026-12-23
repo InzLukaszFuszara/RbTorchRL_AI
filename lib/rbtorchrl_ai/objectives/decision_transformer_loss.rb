@@ -6,6 +6,7 @@ module RbTorchRLAI
     #
     # Polityka przyjmuje :observation, :action i :return_to_go o kształcie [wsad, czas, wartości].
     class DTLoss < LossModule
+      # Uczona polityka.
       attr_reader :actor_network
 
       def initialize(actor_network, loss_function: :l2, reduction: :mean)
@@ -32,6 +33,7 @@ module RbTorchRLAI
     class OnlineDTLoss < LossModule
       include EntropyTuning
 
+      # Uczona polityka.
       attr_reader :actor_network
 
       # target_entropy: wartość albo :auto, czyli minus liczba wymiarów akcji z action_spec.

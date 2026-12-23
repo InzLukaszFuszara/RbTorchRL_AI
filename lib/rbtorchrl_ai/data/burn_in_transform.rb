@@ -12,6 +12,7 @@ module RbTorchRLAI
     #   buffer = ReplayBuffer.new(storage: storage, sampler: SliceSampler.new(slice_len: 20), batch_size: 640,
     #                             transform: ->(batch) { burn_in.call(sequences.call(batch)) })
     class BurnInTransform
+      # Moduły rekurencyjne i liczba kroków rozgrzewki.
       attr_reader :modules, :burn_in, :out_keys
 
       # modules: moduł albo tablica modułów. out_keys: wpisy stanu, domyślnie wyniki modułów z :next.

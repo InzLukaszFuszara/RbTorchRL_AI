@@ -6,6 +6,7 @@ module RbTorchRLAI
     #
     #   env = SerialEnv.new(4) { |index| GymLikeEnv.new(MyGame.new, seed: index, **specs) }
     class SerialEnv < BatchedEnv
+      # Połączone środowiska.
       attr_reader :envs
 
       def initialize(count, seed: nil, &factory)

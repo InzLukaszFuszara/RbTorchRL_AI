@@ -5,8 +5,10 @@ module RbTorchRLAI
     module Distributions
       # Rozkład skupiony w jednym punkcie, dla polityk deterministycznych.
       class Delta < Distribution
+        # Punkt, w którym skupiony jest rozkład.
         attr_reader :param
 
+        # atol i rtol: bezwzględna i względna odległość, przy której wartość jest uznawana za równą param.
         def initialize(param:, atol: 1e-6, rtol: 1e-6)
           super()
           @param = param

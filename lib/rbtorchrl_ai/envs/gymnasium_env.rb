@@ -76,6 +76,7 @@ module RbTorchRLAI
     # Gem nie zależy od Pythona. To środowisko wymaga interpretera z pakietem gymnasium, a przestrzeń musi być typu
     # Discrete, Box, MultiDiscrete, MultiBinary albo, dla obserwacji, Dict.
     class GymnasiumEnv < GymLikeEnv
+      # Nazwa środowiska w Gymnasium.
       attr_reader :id
 
       # python: interpreter, domyślnie ze zmiennej RBTORCHRL_PYTHON albo python3. modules: moduły Pythona, które

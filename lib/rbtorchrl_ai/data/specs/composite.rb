@@ -7,6 +7,7 @@ module RbTorchRLAI
     #   spec = Composite.new({ obs: Unbounded.new(shape: [3]), action: Categorical.new(2) })
     #   spec.rand[:obs].sizes # => [3]
     class Composite
+      # Kształt wsadu wspólny dla wszystkich wpisów.
       attr_reader :shape
 
       def initialize(specs = {}, shape: [])
@@ -15,12 +16,14 @@ module RbTorchRLAI
         specs.each { |key, spec| self[key] = spec }
       end
 
+      # Specyfikacja wpisu; zagnieżdżone klucze podaje się po przecinku.
       def [](*key)
         Keys.path(key).inject(self) do |node, part|
           (node.is_a?(Composite) && node.entry(part)) || raise(KeyError, "Spec #{Keys.unravel(key).inspect} not found")
         end
       end
 
+      # Zapisuje specyfikację wpisu, tworząc brakujące poziomy.
       def []=(*key, spec)
         *parents, leaf = Keys.path(key)
         if parents.empty?
@@ -31,12 +34,14 @@ module RbTorchRLAI
         end
       end
 
+      # Czy jest wpis o podanym kluczu?
       def key?(key)
         self[*Array(key)] && true
       rescue KeyError
         false
       end
 
+      # Klucze wpisów. nested: dodaje zagnieżdżone, leaves: pomija wpisy złożone.
       def keys(nested: false, leaves: false)
         @specs.flat_map do |key, spec|
           next [key] unless spec.is_a?(Composite)
@@ -53,6 +58,7 @@ module RbTorchRLAI
         keys(nested: true, leaves: true).each { |key| yield key, self[*Array(key)] }
       end
 
+      # Usuwa wpis.
       def delete(key)
         *parents, leaf = Keys.path(key)
         parents.empty? ? @specs.delete(leaf) : (self[*parents].delete(leaf) if key?(parents))
@@ -62,11 +68,13 @@ module RbTorchRLAI
         @specs.empty?
       end
 
+      # Słownik losowych wartości. batch dodaje wymiary z lewej strony.
       def rand(batch = [])
         build(batch) { |spec| spec.rand(batch) }
       end
       alias sample rand
 
+      # Słownik zer. batch dodaje wymiary z lewej strony.
       def zero(batch = [])
         build(batch) { |spec| spec.zero(batch) }
       end
@@ -94,20 +102,24 @@ module RbTorchRLAI
         Composite.new(@specs.transform_values { |spec| spec.to(target) }, shape: shape)
       end
 
+      # Kopia struktury ze współdzielonymi opisami.
       def clone
         Composite.new(@specs.transform_values { |spec| spec.is_a?(Composite) ? spec.clone : spec }, shape: shape)
       end
       alias dup clone
 
+      # Dopisuje wpisy innej specyfikacji albo Hash.
       def update(other)
         other.each_leaf { |key, spec| self[*Array(key)] = spec }
         self
       end
 
+      # Porównuje kształt i wszystkie wpisy.
       def ==(other)
         other.is_a?(Composite) && shape == other.shape && to_h == other.to_h
       end
 
+      # Wpisy pierwszego poziomu jako Hash.
       def to_h
         @specs.dup
       end

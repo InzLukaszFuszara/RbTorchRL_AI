@@ -24,6 +24,7 @@ module RbTorchRLAI
     include Mapping
     extend Combining
 
+    # Kształt wsadu: pierwsze wymiary wspólne dla wszystkich tensorów.
     attr_reader :batch_size
 
     # Wartościami mogą być tensory, liczby, tablice, TensorDict i Hash (wpis zagnieżdżony).
@@ -61,6 +62,7 @@ module RbTorchRLAI
       self
     end
 
+    # Czy jest wpis o podanym kluczu?
     def key?(key)
       !lookup(key).nil?
     end
@@ -81,6 +83,7 @@ module RbTorchRLAI
       keys(nested: true, leaves: true)
     end
 
+    # Wartości pierwszego poziomu.
     def values
       @entries.values
     end

@@ -102,8 +102,10 @@ module RbTorchRLAI
     # Środowisko otrzymuje action * scale + loc. Bez loc i scale wartości wynikają z granic akcji. Wywołana na danych,
     # np. z bufora, normalizuje zapisane akcje środowiska.
     class ActionScaling < Transform
+      # Przesunięcie i mnożnik akcji; nil, dopóki nie są znane granice akcji.
       attr_reader :loc, :scale
 
+      # loc i scale: podawane razem. standard_normal: false zmienia przedział akcji polityki na [0, 1].
       def initialize(loc: nil, scale: nil, standard_normal: true, in_keys: [:action])
         super(in_keys: in_keys)
         raise ArgumentError, 'Pass both loc and scale or neither' unless loc.nil? == scale.nil?

@@ -34,8 +34,10 @@ module RbTorchRLAI
       extend Rebuildable
       include NoiseToAction
 
+      # Liczba kroków całkowania.
       attr_reader :num_steps
 
+      # num_steps: liczba kroków całkowania. low i high: granice akcji.
       def initialize(velocity_network, action_dim:, num_steps: 10, low: -1.0, high: 1.0)
         super('FlowMatchingModel')
         raise ArgumentError, "num_steps must be positive, got #{num_steps}" unless num_steps.positive?
@@ -45,6 +47,7 @@ module RbTorchRLAI
         setup_actions(action_dim, low, high)
       end
 
+      # Prędkość dla akcji w chwili time o kształcie [*wsad, 1].
       def velocity(observation, action, time)
         @velocity_network.forward(T.cat([observation, action, time], -1))
       end

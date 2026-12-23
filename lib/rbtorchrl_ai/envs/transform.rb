@@ -14,6 +14,7 @@ module RbTorchRLAI
       # Urządzenie środowiska, do którego należy transformacja.
       def device = parent&.device
 
+      # in_keys: przekształcane wpisy. out_keys: wpisy wyniku, domyślnie te same.
       def initialize(in_keys: [], out_keys: nil)
         @in_keys = Keys.list(in_keys)
         @out_keys = out_keys ? Keys.list(out_keys) : @in_keys
@@ -93,6 +94,7 @@ module RbTorchRLAI
 
     # Ciąg transformacji wykonywanych po kolei (odwrotnych: od końca).
     class Compose < Transform
+      # Połączone transformacje w kolejności działania.
       attr_reader :transforms
 
       def initialize(*transforms)

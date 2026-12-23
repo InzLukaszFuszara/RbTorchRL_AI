@@ -4,8 +4,10 @@ module RbTorchRLAI
   module Envs
     # Liczy kroki epizodu we wpisie :step_count i przerywa epizod po max_steps krokach.
     class StepCounter < Transform
+      # Największa liczba kroków epizodu albo nil i wpis z licznikiem.
       attr_reader :max_steps, :target
 
+      # max_steps: liczba kroków, po której epizod jest przerywany; nil tylko liczy kroki.
       def initialize(max_steps: nil, out_key: :step_count)
         super()
         raise ArgumentError, "max_steps must be positive, got #{max_steps}" if max_steps && max_steps < 1
@@ -43,8 +45,10 @@ module RbTorchRLAI
 
     # Oznacza pierwszy krok epizodu we wpisie :is_init.
     class InitTracker < Transform
+      # Wpis z oznaczeniem pierwszego kroku.
       attr_reader :target
 
+      # out_key: wpis z oznaczeniem pierwszego kroku.
       def initialize(out_key: :is_init)
         super()
         @target = out_key
@@ -70,8 +74,10 @@ module RbTorchRLAI
     #
     # Element wsadu, którego epizod się zakończył, zachowuje ostatni stan.
     class FrameSkip < Transform
+      # Liczba powtórzeń akcji.
       attr_reader :frame_skip
 
+      # frame_skip: liczba powtórzeń akcji.
       def initialize(frame_skip)
         super()
         raise ArgumentError, "frame_skip must be positive, got #{frame_skip}" if frame_skip < 1

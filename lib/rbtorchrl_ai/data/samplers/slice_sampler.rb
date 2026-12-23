@@ -8,6 +8,7 @@ module RbTorchRLAI
     # każdy wiersz jest fragmentem. Koniec fragmentu jest oznaczony wpisem [:next, :truncated], a początek
     # wpisem :is_init, jeśli dane go zawierają (transformacja InitTracker).
     class SliceSampler < Sampler
+      # Długość fragmentu oraz wpisy z numerem trajektorii i końcem epizodu.
       attr_reader :slice_len, :end_key, :traj_key
 
       # Trajektorie rozdziela wpis end_key (koniec epizodu) albo, gdy podano traj_key, zmiana numeru

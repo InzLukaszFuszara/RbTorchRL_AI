@@ -7,6 +7,7 @@ module RbTorchRLAI
     # local_value_network to QValueActor zapisujący wpisy grupy, a mixer_network to moduł z VDNMixer albo QMixer, który
     # zapisuje :chosen_action_value.
     class QMixerLoss < LossModule
+      # Sieć wartości agentów i mikser.
       attr_reader :local_value_network, :mixer_network
 
       # delay_value: tworzy sieci docelowe.

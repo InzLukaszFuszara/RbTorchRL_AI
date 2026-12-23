@@ -8,6 +8,7 @@ module RbTorchRLAI
     class BatchRenorm1d < T::Nn::Module
       extend Rebuildable
 
+      # Liczba cech wejścia.
       attr_reader :num_features
 
       # max_r i max_d ograniczają poprawkę skali i przesunięcia. smooth: włącza ją stopniowo.

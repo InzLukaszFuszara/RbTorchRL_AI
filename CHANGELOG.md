@@ -1,5 +1,15 @@
 # Zmiany
 
+## 1.0.0
+
+Niewydana na rubygems.org. Kod działa tak samo jak w 0.12.0.
+
+- [Zasady wersji](docs/wersje.md): co należy do publicznego API i jak będzie się zmieniać.
+- [Lista klas TorchRL](docs/zgodnosc.md) z odpowiednikami w Ruby i powodami pominięć.
+- Opis każdej publicznej klasy i metody; `rake rdoc` tworzy z nich dokumentację, a test pilnuje, aby była kompletna.
+- Tutoriale: PPO krok po kroku, własne środowisko i własna strata. Ich kod jest uruchamiany w testach.
+- Przewodnik dla znających TorchRL w Pythonie.
+
 ## 0.12.0
 
 Niewydana na rubygems.org. Obsługa CUDA nie została jeszcze sprawdzona na karcie NVIDIA.

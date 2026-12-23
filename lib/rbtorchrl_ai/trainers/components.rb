@@ -15,6 +15,7 @@ module RbTorchRLAI
       PATTERN = /\Astep_(\d+)\z/
       private_constant :PATTERN
 
+      # Katalog kopii, liczba kroków między nimi i liczba przechowywanych kopii (nil oznacza wszystkie).
       attr_reader :directory, :interval, :keep
 
       # Katalogi kopii od najstarszej.
@@ -40,6 +41,7 @@ module RbTorchRLAI
         @saved = 0
       end
 
+      # Zapisuje kopie w czasie uczenia trenera.
       def attach_to(trainer)
         trainer.on(:checkpoint) do |_, _|
           save(trainer) if trainer.collector.frames / interval > @saved
@@ -78,6 +80,7 @@ module RbTorchRLAI
     #
     # monitor to nazwa z trainer.metrics, np. wynik Evaluator. Dołącz ten składnik po tym, który zapisuje miarę.
     class EarlyStopping
+      # Najlepsza dotychczasowa wartość miary.
       attr_reader :best_score
 
       # mode: :max albo :min. wait_for: liczba kroków, po której zaczyna się obserwacja miary.
@@ -93,6 +96,7 @@ module RbTorchRLAI
         @best_frames = 0
       end
 
+      # Sprawdza miarę po każdej partii danych trenera.
       def attach_to(trainer)
         trainer.on(:batch_done) { |_, _| check(trainer) }
       end
@@ -130,8 +134,10 @@ module RbTorchRLAI
     #
     # Rozbieżność większa niż 2 * target_kl dzieli krok przez factor, a dodatnia i mniejsza niż target_kl / 2 mnoży go.
     class KLAdaptiveLR
+      # Optymalizator i ostatnia rozbieżność.
       attr_reader :optimizer, :last_kl
 
+      # min_lr i max_lr: granice kroku uczenia.
       def initialize(optimizer, target_kl:, factor: 1.5, min_lr: 1e-5, max_lr: 1e-2)
         raise ArgumentError, "target_kl must be positive, got #{target_kl}" unless target_kl.positive?
         raise ArgumentError, "factor must be greater than 1, got #{factor}" unless factor > 1
@@ -174,12 +180,14 @@ module RbTorchRLAI
     # Przerywa kroki optymalizacji na bieżącej partii, gdy polityka oddaliła się od tej, która zebrała dane:
     # wpis :kl_approx przekracza max_kl.
     class KLStopping
+      # max_kl: największa dopuszczalna rozbieżność.
       def initialize(max_kl)
         raise ArgumentError, "max_kl must be positive, got #{max_kl}" unless max_kl.positive?
 
         @max_kl = max_kl
       end
 
+      # Sprawdza rozbieżność po każdym kroku optymalizacji trenera.
       def attach_to(trainer)
         trainer.on(:after_optim) { |_, losses| trainer.skip_updates if losses.get(:kl_approx).item > @max_kl }
       end

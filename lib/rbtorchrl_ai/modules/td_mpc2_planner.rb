@@ -13,6 +13,7 @@ module RbTorchRLAI
 
       MEAN_KEY = :planner_mean
 
+      # Sieci, długość planu i współczynnik dyskontowania.
       attr_reader :world_model, :policy_prior, :q_ensemble, :horizon, :discount
 
       # num_samples: liczba sprawdzanych planów, w tym num_pi_trajs z polityki. num_elites: liczba najlepszych użytych

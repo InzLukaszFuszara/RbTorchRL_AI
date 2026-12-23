@@ -8,6 +8,7 @@ module RbTorchRLAI
     class NoisyLinear < T::Nn::Module
       extend Rebuildable
 
+      # Liczba cech wejścia i wyjścia.
       attr_reader :in_features, :out_features
 
       def initialize(in_features, out_features, std_init: 0.1)
@@ -31,6 +32,7 @@ module RbTorchRLAI
       end
       alias call forward
 
+      # Losuje od nowa wagi i szum.
       def reset_parameters
         bound = 1.0 / Math.sqrt(in_features)
         T::NoGradGuard.new do

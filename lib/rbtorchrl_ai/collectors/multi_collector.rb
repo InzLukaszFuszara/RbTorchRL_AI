@@ -55,6 +55,7 @@ module RbTorchRLAI
       include Enumerable
       include State
 
+      # Polityka procesu głównego oraz liczby kroków: w jednej partii i łącznie (nil oznacza brak końca).
       attr_reader :policy, :frames_per_batch, :total_frames
       # Liczba kroków w odebranych partiach.
       attr_reader :frames
@@ -148,6 +149,7 @@ module RbTorchRLAI
     #
     # Partia ma wsad [procesy, czas], a dla środowisk z własnym wsadem [procesy * n, ..., czas].
     class MultiSyncCollector < MultiCollector
+      # Zwraca partię złożoną z danych wszystkich procesów.
       def collect
         check_open
         @workers.each { |worker| request(worker) }
@@ -195,6 +197,7 @@ module RbTorchRLAI
     # Każda partia o frames_per_batch krokach pochodzi z jednego procesu, a wagi użyte do jej zebrania mogą być starsze
     # o kilka kroków optymalizacji. Pasuje więc do metod off-policy.
     class MultiAsyncCollector < MultiCollector
+      # Zwraca najwcześniej ukończoną partię jednego procesu.
       def collect
         check_open
         @requested ||= 0

@@ -24,6 +24,7 @@ module RbTorchRLAI
     class DreamerV3ImageEncoder < T::Nn::Module
       extend Rebuildable
 
+      # Liczba cech wyniku.
       attr_reader :out_channels
 
       # mults: szerokości kolejnych warstw jako wielokrotności depth.
@@ -40,6 +41,7 @@ module RbTorchRLAI
         @stages = mults.size
       end
 
+      # Zgłasza błąd, gdy ustawienia splotów nie pasują do obrazu.
       def self.check(mults, kernel_size)
         raise ArgumentError, 'mults must contain at least one stage' if mults.empty?
         return if kernel_size.positive? && kernel_size.odd?

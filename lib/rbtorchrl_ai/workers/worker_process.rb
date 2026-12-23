@@ -65,6 +65,7 @@ module RbTorchRLAI
         receive
       end
 
+      # Czy proces działa?
       def alive?
         @waiter.alive?
       end

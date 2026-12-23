@@ -54,6 +54,7 @@ module RbTorchRLAI
 
     # Sumuje nagrody od początku epizodu we wpisie :episode_reward.
     class RewardSum < Transform
+      # Wpis nagrody i wpis z sumą.
       attr_reader :source, :target
 
       def initialize(in_key: :reward, out_key: :episode_reward)

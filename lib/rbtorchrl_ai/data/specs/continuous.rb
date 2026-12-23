@@ -22,6 +22,7 @@ module RbTorchRLAI
 
     # Dziedzina ograniczona z obu stron, z granicami włącznie.
     class Bounded < TensorSpec
+      # Granice: tensory o kształcie specyfikacji.
       attr_reader :low, :high
 
       # low i high to liczby, tablice albo tensory. Bez shape: kształt wynika z granic.

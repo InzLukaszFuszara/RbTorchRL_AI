@@ -15,6 +15,8 @@ module RbTorchRLAI
       NEXT_LATENT = [%i[next state], %i[next belief]].freeze
       private_constant :LATENT, :NEXT_LATENT
 
+      # Części agenta: model świata, polityka, krytyk, sieć trwania epizodu, polityka dla środowiska i środowisko
+      # wyobrażone oraz liczba punktów nagrody i wpis obserwacji.
       attr_reader :observation_key, :world_model, :actor, :critic, :continuation, :dream_env, :policy, :num_bins
 
       # hidden_dim: szerokość warstw. belief_dim: pamięć GRU, podzielna przez num_blocks. depth: liczba warstw głowic.
@@ -49,11 +51,14 @@ module RbTorchRLAI
         self
       end
 
+      # Czy akcja jest dyskretna?
       def discrete? = @action[:type] != :continuous
+      # Czy obserwacja jest obrazem?
       def image? = @observation_shape.size == 3
 
       # Rozmiary wektorów stanu i pamięci.
       def state_dim = @sizes[:state]
+      # Liczba cech pamięci modelu.
       def belief_dim = @sizes[:belief]
 
       private

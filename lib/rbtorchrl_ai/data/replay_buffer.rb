@@ -15,6 +15,7 @@ module RbTorchRLAI
     class ReplayBuffer
       include Enumerable
 
+      # Części bufora i domyślna wielkość partii.
       attr_reader :storage, :sampler, :writer, :batch_size, :transform
 
       # transform: dowolny obiekt z metodą call(dict), stosowany do próbek.

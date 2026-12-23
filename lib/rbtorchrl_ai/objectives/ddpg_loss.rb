@@ -4,6 +4,7 @@ module RbTorchRLAI
   module Objectives
     # Strata DDPG: deterministyczny aktor i jedna sieć wartości.
     class DDPGLoss < ActorCriticLoss
+      # Docelowa polityka.
       attr_reader :target_actor_network
 
       def initialize(actor_network, value_network, loss_function: :l2, reduction: :mean)
@@ -11,6 +12,7 @@ module RbTorchRLAI
         @target_actor_network = create_target(actor_network)
       end
 
+      # Krytyk.
       def value_network = qvalue_networks.first
 
       def call(dict)

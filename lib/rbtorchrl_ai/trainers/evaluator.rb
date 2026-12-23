@@ -9,6 +9,7 @@ module RbTorchRLAI
     # Zapisuje w trenerze miarę name: średnią sumę nagród pierwszego epizodu w każdym elemencie wsadu środowiska.
     # Suma obejmuje nagrody po transformacjach środowiska.
     class Evaluator
+      # Środowisko i oceniana polityka.
       attr_reader :env, :policy
 
       # recorder: Record::VideoRecorder należący do env; po ocenie jego obrazy trafiają do dziennika.

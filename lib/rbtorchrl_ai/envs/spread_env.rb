@@ -17,6 +17,7 @@ module RbTorchRLAI
       ACCELERATION = 5.0
       private_constant :DIRECTIONS, :TIME_STEP, :DAMPING, :ACCELERATION
 
+      # Liczba agentów oraz promień agenta i celu.
       attr_reader :n_agents, :radius
 
       # radius: promień agenta; zderzenie następuje przy odległości mniejszej niż dwa promienie.

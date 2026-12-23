@@ -11,6 +11,7 @@ module RbTorchRLAI
     class ReplayBufferEnsemble
       include Enumerable
 
+      # Połączone bufory, domyślna wielkość partii i przekształcenie partii.
       attr_reader :buffers, :batch_size, :transform
 
       # fractions: stały udział buforów w partii, domyślnie równy.
@@ -27,6 +28,7 @@ module RbTorchRLAI
         @transform = transform
       end
 
+      # Bufor o podanym numerze.
       def [](number) = buffers.fetch(number)
 
       def size = buffers.sum(&:size)
@@ -55,6 +57,7 @@ module RbTorchRLAI
         loop { yield sample }
       end
 
+      # Zgłasza błąd: dane dodaje się do poszczególnych buforów.
       def extend(_dict)
         raise NotImplementedError, 'Extend one of the buffers: ensemble[0].extend(dict)'
       end

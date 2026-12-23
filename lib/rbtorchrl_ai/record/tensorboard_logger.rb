@@ -9,6 +9,7 @@ module RbTorchRLAI
     #   logger = TensorboardLogger.new('ppo', log_dir: 'logs')
     #   # tensorboard --logdir logs
     class TensorboardLogger
+      # Katalog i plik zdarzeń.
       attr_reader :directory, :path
 
       @count = 0
@@ -18,6 +19,7 @@ module RbTorchRLAI
         def next_number = @count += 1
       end
 
+      # name: nazwa przebiegu, czyli podkatalog log_dir.
       def initialize(name, log_dir: 'logs')
         @directory = File.join(log_dir, name)
         FileUtils.mkdir_p(directory)
@@ -28,6 +30,7 @@ module RbTorchRLAI
         write(Proto.string(3, 'brain.Event:2'))
       end
 
+      # Zapisuje wartość miary.
       def log_scalar(name, value, step:)
         write_summary(name, Proto.float(2, value), step)
       end
@@ -39,6 +42,7 @@ module RbTorchRLAI
         write_summary(name, Proto.bytes(4, image), step)
       end
 
+      # Zapisuje tekst.
       def log_text(name, text, step: 0)
         shape = Proto.bytes(2, Proto.integer(1, 1))
         tensor = Proto.integer(1, 7) + Proto.bytes(2, shape) + Proto.string(8, text)
@@ -52,6 +56,7 @@ module RbTorchRLAI
         log_text('hparams', ['| parametr | wartość |', '| --- | --- |', *rows].join("\n"))
       end
 
+      # Zamyka plik zdarzeń.
       def close
         @file.close
       end

@@ -6,17 +6,20 @@ module RbTorchRLAI
     #
     # shape: kształt końcowych wymiarów o osobnych statystykach.
     class ValueNorm
+      # epsilon chroni przed dzieleniem przez zero.
       def initialize(shape: [1], epsilon: 1e-5)
         @shape = Array(shape)
         @epsilon = epsilon
         @state = {}
       end
 
+      # Zamienia cele na znormalizowaną skalę.
       def normalize(target)
         follow(target)
         (target - mean) / scale
       end
 
+      # Zamienia wynik krytyka na zwykłą skalę.
       def denormalize(value)
         follow(value)
         (value * scale) + mean
@@ -100,6 +103,7 @@ module RbTorchRLAI
     #
     # rate: waga nowych celów. min_scale: małe wartości nie są powiększane. center: odejmuje też dolny kwantyl.
     class PercentileValueNorm < ValueNorm
+      # quantiles: dolny i górny kwantyl celów.
       def initialize(quantiles: [0.05, 0.95], rate: 0.01, min_scale: 1.0, center: false, **options)
         super(**options)
         low, high = quantiles
@@ -114,7 +118,9 @@ module RbTorchRLAI
         @state = { low: T.zeros(@shape), high: T.zeros(@shape) }
       end
 
+      # Dolny kwantyl.
       def low = @state[:low]
+      # Górny kwantyl.
       def high = @state[:high]
       def mean = @center ? low : T.zeros_like(low)
       def scale = (high - low).clamp_min(@min_scale)

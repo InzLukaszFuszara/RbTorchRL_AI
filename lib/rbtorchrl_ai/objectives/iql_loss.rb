@@ -4,6 +4,7 @@ module RbTorchRLAI
   module Objectives
     # Strata IQL do uczenia offline (Kostrikov i in.): regresja ekspektylowa wartości stanu.
     class IQLLoss < ActorCriticLoss
+      # Sieć wartości stanu.
       attr_reader :value_network
 
       def initialize(actor_network, qvalue_network, value_network, temperature: 1.0, expectile: 0.5, **options)

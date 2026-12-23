@@ -6,6 +6,7 @@ module RbTorchRLAI
     class Mixer < T::Nn::Module
       extend Rebuildable
 
+      # Liczba agentów.
       attr_reader :n_agents
 
       def initialize(name, n_agents)
