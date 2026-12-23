@@ -201,7 +201,7 @@ module RbTorchRLAI
       # Perceptron z LayerNorm i aktywacją Mish. simnorm_dim: normalizuje wynik. dropout działa po pierwszej warstwie.
       def network(in_features, hidden, out_features, simnorm_dim: nil, dropout: 0.0, zero_output: false)
         layers = [in_features, *hidden].each_cons(2).with_index.flat_map do |(from, to), index|
-          [linear(from, to), (T::Nn::DropoutImpl.new(dropout) if index.zero? && dropout.positive?),
+          [linear(from, to), (T::Nn::DropoutImpl.new(p: dropout) if index.zero? && dropout.positive?),
            T::Nn::LayerNormImpl.new([to]), T::Nn::MishImpl.new]
         end
         layers << linear(hidden.last || in_features, out_features, std: zero_output ? 0.0 : 0.02)

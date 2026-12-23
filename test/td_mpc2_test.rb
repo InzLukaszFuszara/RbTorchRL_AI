@@ -111,6 +111,27 @@ class TdMpc2Test < TorchTest
     assert_close before + 0.25, @ensemble.target.parameters.first
   end
 
+  def test_policy_loss_scales_values_with_their_range
+    loss = Objectives::TdMpc2Loss.new(@world_model, @policy, @ensemble, scale_tau: 0.5)
+    values = T.linspace(0, 10, 11).reshape([11, 1, 1]).expand([11, 3, 1])
+    scale = @ensemble.stub(:value, values) { loss.actor_loss(T.rand([11, 3, LATENT]))[:pi_scale] }
+    # Rozstęp centyli to 9, a poprzednia skala 1 ma wagę 0.5.
+    assert_close [5.0], scale
+    copy = Objectives::TdMpc2Loss.new(@world_model, @policy, @ensemble)
+    copy.load_state_dict(loss.state_dict)
+    assert_close [5.0], copy.instance_variable_get(:@scale).scale
+  end
+
+  def test_dropout_works_only_in_online_networks
+    ensemble = Modules::TdMpc2.q_ensemble(action_dim: 2, dropout: 0.5, **SIZES)
+    weights = ensemble.parameters + ensemble.target.parameters
+    T::NoGradGuard.new { weights.each { |weight| weight.copy_(T.randn(weight.sizes)) } }
+    input = [T.rand([4, LATENT]), T.rand([4, 2])]
+    online, target = %i[online target].map { |source| Array.new(2) { ensemble.logits(*input, source: source) } }
+    refute_equal(*online.map { |logits| to_a(logits) })
+    assert_equal(*target.map { |logits| to_a(logits) })
+  end
+
   def test_world_model_parts
     dict = @world_model.call(TensorDict.new({ observation: T.rand([4, 3]), action: T.rand([4, 2]) }, [4]))
     assert_equal [4, LATENT], dict[:next, :latent].sizes

@@ -1,5 +1,19 @@
 # Zmiany
 
+## 0.9.0
+
+Niewydana na rubygems.org.
+
+- Dreamer V3: `RSSMPriorV3`, `RSSMPosteriorV3`, `RSSMRolloutV3`, `RSSMStateEstimatorV3`, `DreamerV3BlockGRU`,
+  `DreamerV3MLP` i `DreamerV3Actor` oraz `DreamerV3ModelLoss`, `DreamerV3ActorLoss`, `DreamerV3ValueLoss`
+  i łączący je `DreamerV3Loss`.
+- TD-MPC2: `TdMpc2Planner`, `TdMpc2Loss`, `TdMpc2QEnsemble`, `WorldModel`, `SimplicialNormalization` i moduł `TdMpc2`,
+  który buduje sieci.
+- `SymExpTwoHot` i `SymlogTwoHot`: liczby zapisane jako rozkład na ustalonych punktach.
+- `PercentileValueNorm`: skala z kwantyli sum nagród.
+- `Data.arrival_records`: układ danych dla modeli RSSM z granicami epizodów.
+- Przykłady `examples/dreamer_pendulum.rb` i `examples/td_mpc2_pendulum.rb`.
+
 ## 0.8.0
 
 Niewydana na rubygems.org.

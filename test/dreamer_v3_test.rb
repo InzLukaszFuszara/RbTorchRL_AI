@@ -175,6 +175,25 @@ class DreamerV3Test < TorchTest
     refute_equal to_a(first.narrow(1, 1, 1)), to_a(second.narrow(1, 1, 1))
   end
 
+  def test_arrival_records
+    dict = TensorDict.new({ observation: [[[1.0], [2.0], [10.0]], [[4.0], [5.0], [6.0]]],
+                            action: [[[0.1], [0.2], [0.3]], [[0.4], [0.5], [0.6]]],
+                            is_init: [[[true], [false], [true]], [[false], [false], [false]]],
+                            next: { observation: [[[2.0], [3.0], [11.0]], [[5.0], [6.0], [7.0]]],
+                                    reward: [[[1.0], [2.0], [3.0]], [[4.0], [5.0], [6.0]]],
+                                    done: [[[false], [true], [false]], [[false]] * 3],
+                                    terminated: [[[false], [true], [false]], [[false]] * 3] } }, [2, 3])
+    records = D.arrival_records(dict)
+    assert_equal [8], records.batch_size
+    assert_close [1.0, 2.0, 3.0, 10.0, 11.0, 5.0, 6.0, 7.0], records[:next, :observation].squeeze(-1)
+    assert_close [0.0, 0.1, 0.2, 0.0, 0.3, 0.4, 0.5, 0.6], records[:action].squeeze(-1)
+    assert_close [0.0, 1.0, 2.0, 0.0, 3.0, 4.0, 5.0, 6.0], records[:next, :reward].squeeze(-1)
+    assert_equal [0, 3], to_a(records[:is_init].squeeze(-1).nonzero.squeeze(-1))
+    # Ostatni zapis wiersza kończy ciąg, ale nie epizod.
+    assert_equal [2, 4, 7], to_a(records[:next, :done].squeeze(-1).nonzero.squeeze(-1))
+    assert_equal [2], to_a(records[:next, :terminated].squeeze(-1).nonzero.squeeze(-1))
+  end
+
   def test_actor_scale_stays_in_range
     actor = Modules::DreamerV3Actor.new(in_features: STATE + BELIEF, out_features: 2, depth: 1, num_cells: 8)
     mean, std = actor.forward(T.rand([10, STATE]) * 100, T.rand([10, BELIEF]))

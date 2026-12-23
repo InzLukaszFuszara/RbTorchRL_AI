@@ -15,7 +15,7 @@ opublikowany na rubygems.org, więc zbuduj go z repozytorium:
 
 ```sh
 gem build rbtorchrl_ai.gemspec
-gem install rbtorchrl_ai-0.8.0.gem
+gem install rbtorchrl_ai-0.9.0.gem
 ```
 
 ## Pierwsze kroki
@@ -65,6 +65,8 @@ wątku CPU. Inne ziarno daje inny wynik, a DQN waha się najbardziej.
 | `ruby -Ilib examples/offline_iql_pendulum.rb` | 0, zbiór 40 000 kroków | 77 s | średnia suma nagród -135, w zbiorze -1084, a klonowanie zachowania -1443 |
 | `ruby -Ilib examples/mappo_spread.rb` | 600 000 | 112 s | trzej współpracujący agenci: średnia suma nagród -29,5, losowe ruchy -53,6 |
 | `ruby -Ilib examples/planning_pendulum.rb` | 20 000 | 29 s | planowanie na uczonym modelu: średnia suma nagród -146, losowe akcje -1147 |
+| `ruby -Ilib examples/dreamer_pendulum.rb` | 12 000 | 316 s | Dreamer V3: średnia suma nagród -128, losowe akcje -1182 |
+| `ruby -Ilib examples/td_mpc2_pendulum.rb` | 8000 | 304 s | TD-MPC2: średnia suma nagród -122, losowe akcje -1141 |
 
 Przykład `parallel_ppo_gymnasium.rb` zbiera dane w czterech procesach i wymaga Pythona z Gymnasium i MuJoCo. Dla
 `Hopper-v5` po 200 000 kroków średnia suma nagród wzrosła z 9 do 1597 w 252 s.
@@ -74,10 +76,10 @@ Przykład `parallel_ppo_gymnasium.rb` zbiera dane w czterech procesach i wymaga 
 | Moduł | Zawartość |
 | --- | --- |
 | `TensorDict` | zagnieżdżone klucze, indeksowanie, zmiana kształtu, `stack`, `cat`, zapis na dysk |
-| `Data` | specyfikacje: `Unbounded`, `Bounded`, `Categorical`, `OneHot`, `MultiCategorical`, `MultiOneHot`, `Binary`, `Composite`; `ReplayBuffer` i `PrioritizedReplayBuffer`; próbkowanie losowe, bez zwracania, priorytetowe i fragmentami trajektorii; `LazyMemmapStorage`, `ReplayBufferEnsemble`, `Datasets` (Minari i D4RL); `MultiStep`, `BurnInTransform`, `ActionChunkTransform`, `MCTSForest` |
+| `Data` | specyfikacje: `Unbounded`, `Bounded`, `Categorical`, `OneHot`, `MultiCategorical`, `MultiOneHot`, `Binary`, `Composite`; `ReplayBuffer` i `PrioritizedReplayBuffer`; próbkowanie losowe, bez zwracania, priorytetowe i fragmentami trajektorii; `LazyMemmapStorage`, `ReplayBufferEnsemble`, `Datasets` (Minari i D4RL); `MultiStep`, `BurnInTransform`, `ActionChunkTransform`, `MCTSForest`, `arrival_records` |
 | `Envs` | `PendulumEnv`, `CartPoleEnv`, `TicTacToeEnv`, `CatchEnv` (obserwacja jest obrazem), `SpreadEnv` (gra zespołowa), `ModelBasedEnv`, `SerialEnv`, `ParallelEnv`, `GymnasiumEnv`, `GymLikeEnv` (dla obiektów Ruby z interfejsem Gymnasium), `TransformedEnv` i 39 transformacji, `check_env_specs`, `step_mdp` |
-| `Modules` | `MLP`, `ConvNet`, `DuelingMLP`, `NoisyLinear`, `LSTMModule`, `GRUModule`, `BatchRenorm1d`, `Actor`, `ValueOperator`, `ProbabilisticActor`, `QValueActor`, `DistributionalQValueActor`, `DecisionTransformer`, `DTActor`, `OnlineDTActor`, `DiffusionActor`, `FlowMatchingPolicy`, `OneStepPolicy`, `ACTModel`, `MultiAgentMLP`, `MultiAgentConvNet`, `VDNMixer`, `QMixer`, `PopArtValueNorm`, `RunningValueNorm`, `RSSMPrior`, `RSSMPosterior`, `RSSMRollout`, `DreamerActor`, `CEMPlanner`, `MPPIPlanner`, `MCTSPlanner`; rozkłady `IndependentNormal`, `TanhNormal`, `TruncatedNormal`, `Ordinal`, `Composite`, `Categorical`, `OneHotCategorical`, `Delta`; eksploracja epsilon-zachłanna, gaussowska i Ornsteina-Uhlenbecka |
-| `Objectives` | DQN, Double DQN i C51, DDPG, TD3, TD3+BC, SAC, dyskretny SAC, REDQ, CrossQ, TQC, CQL i IQL (także dla akcji dyskretnych), REINFORCE, A2C, PPO (podstawowe, z obcinaniem, z karą KL), BC, Decision Transformer (`DTLoss`, `OnlineDTLoss`), `DiffusionBCLoss`, `FQLLoss`, `ACTLoss`, `QMixerLoss` (QMIX i VDN), `MAPPOLoss`, `IPPOLoss`, Dreamer (`DreamerModelLoss`, `DreamerActorLoss`, `DreamerValueLoss`), `RNDLoss`, `GAILLoss`, `AMPLoss`; estymatory TD(0), TD(1), TD(lambda), GAE, GAE wielu agentów i V-trace; `SoftUpdate`, `HardUpdate` |
+| `Modules` | `MLP`, `ConvNet`, `DuelingMLP`, `NoisyLinear`, `LSTMModule`, `GRUModule`, `BatchRenorm1d`, `Actor`, `ValueOperator`, `ProbabilisticActor`, `QValueActor`, `DistributionalQValueActor`, `DecisionTransformer`, `DTActor`, `OnlineDTActor`, `DiffusionActor`, `FlowMatchingPolicy`, `OneStepPolicy`, `ACTModel`, `MultiAgentMLP`, `MultiAgentConvNet`, `VDNMixer`, `QMixer`, `PopArtValueNorm`, `RunningValueNorm`, `PercentileValueNorm`, `RSSMPrior`, `RSSMPosterior`, `RSSMRollout`, `DreamerActor`, `RSSMPriorV3`, `RSSMPosteriorV3`, `RSSMRolloutV3`, `RSSMStateEstimatorV3`, `DreamerV3MLP`, `DreamerV3Actor`, `DreamerV3BlockGRU`, `SymExpTwoHot`, `SymlogTwoHot`, `WorldModel`, `TdMpc2`, `TdMpc2QEnsemble`, `CEMPlanner`, `MPPIPlanner`, `TdMpc2Planner`, `MCTSPlanner`; rozkłady `IndependentNormal`, `TanhNormal`, `TruncatedNormal`, `Ordinal`, `Composite`, `Categorical`, `OneHotCategorical`, `Delta`; eksploracja epsilon-zachłanna, gaussowska i Ornsteina-Uhlenbecka |
+| `Objectives` | DQN, Double DQN i C51, DDPG, TD3, TD3+BC, SAC, dyskretny SAC, REDQ, CrossQ, TQC, CQL i IQL (także dla akcji dyskretnych), REINFORCE, A2C, PPO (podstawowe, z obcinaniem, z karą KL), BC, Decision Transformer (`DTLoss`, `OnlineDTLoss`), `DiffusionBCLoss`, `FQLLoss`, `ACTLoss`, `QMixerLoss` (QMIX i VDN), `MAPPOLoss`, `IPPOLoss`, Dreamer (`DreamerModelLoss`, `DreamerActorLoss`, `DreamerValueLoss`), Dreamer V3 (`DreamerV3ModelLoss`, `DreamerV3ActorLoss`, `DreamerV3ValueLoss`, `DreamerV3Loss`), `TdMpc2Loss`, `RNDLoss`, `GAILLoss`, `AMPLoss`; estymatory TD(0), TD(1), TD(lambda), GAE, GAE wielu agentów i V-trace; `SoftUpdate`, `HardUpdate` |
 | `Collectors`, `Trainers`, `Record` | `Collector`, `MultiSyncCollector`, `MultiAsyncCollector`, `split_trajectories`, `Trainer` ze zdarzeniami i zapisem stanu, `CSVLogger`, `ConsoleLogger` |
 
 ## Własna sieć
@@ -241,21 +243,56 @@ p env.rollout(9, policy: player)[:next, :done].any.item
 
 Planowanie na modelu uczonym z danych pokazuje [examples/planning_pendulum.rb](examples/planning_pendulum.rb).
 
-Straty Dreamer uczą kolejno model świata, politykę i krytyka. `model_loss.world_data` jest wejściem straty polityki,
-a `actor_loss.imagined_data` wejściem straty krytyka. Porównano je z TorchRL, a politykę sprawdzono na prostym znanym
-modelu. Pełnego uczenia Dreamer od danych do polityki jeszcze nie sprawdzono.
+### Dreamer
+
+Dreamer uczy politykę wyłącznie na trajektoriach wyobrażonych przez model świata. `DreamerV3Loss` łączy trzy straty:
+modelu, polityki i krytyka, więc wystarczy jedno wywołanie na sekwencji `[wsad, czas]`. Całość, od danych do gotowej
+polityki, pokazuje [examples/dreamer_pendulum.rb](examples/dreamer_pendulum.rb).
+
+`RSSMRolloutV3` oczekuje zapisów dotarcia do obserwacji: akcja w zapisie to ta, która do obserwacji doprowadziła.
+Zebrane przejścia zamienia na taki układ `Data.arrival_records`, a środowisko potrzebuje transformacji `InitTracker`:
+
+```ruby
+env = RL::Envs::TransformedEnv.new(RL::Envs::PendulumEnv.new(batch_size: [2]), RL::Envs::InitTracker.new)
+p RL::Data.arrival_records(env.rollout(10)).batch_size
+```
+
+Straty pierwszej wersji algorytmu, `DreamerModelLoss`, `DreamerActorLoss` i `DreamerValueLoss`, wywołuje się kolejno:
+`model_loss.world_data` jest wejściem straty polityki, a `actor_loss.imagined_data` wejściem straty krytyka. Porównano je
+z TorchRL, ale pełne uczenie sprawdzono tylko dla Dreamer V3.
+
+### TD-MPC2
+
+`TdMpc2Planner` planuje w przestrzeni stanów uczonego modelu i korzysta z polityki oraz sieci wartości akcji. Moduł
+`TdMpc2` buduje wszystkie potrzebne sieci. Akcje mają zakres od -1 do 1, więc dla innych użyj transformacji
+`ActionScaling`.
+
+```ruby
+sizes = { action_dim: 1, latent_dim: 32, mlp_dim: 32 }
+planner = RL::Modules::TdMpc2Planner.new(RL::Modules::TdMpc2.world_model(observation_dim: 3, **sizes),
+                                         RL::Modules::TdMpc2.policy(**sizes), RL::Modules::TdMpc2.q_ensemble(**sizes),
+                                         action_dim: 1, num_samples: 32, num_elites: 8, num_pi_trajs: 4)
+env = RL::Envs::TransformedEnv.new(RL::Envs::PendulumEnv.new(batch_size: [2]), RL::Envs::ActionScaling.new,
+                                   RL::Envs::InitTracker.new, planner.make_tensordict_primer)
+p env.rollout(5, policy: planner)[:action].sizes
+```
+
+`TdMpc2Loss` uczy model i sieci Q, a jego metoda `actor_loss` politykę. Pętlę uczenia zawiera
+[examples/td_mpc2_pendulum.rb](examples/td_mpc2_pendulum.rb).
+
+### Nowość i naśladowanie
 
 `Envs::RNDTransform` z `RNDLoss` dodaje nagrodę za nowość we wpisie `:intrinsic_reward`. Uczenie na niej włącza
 `loss.set_keys(reward: :intrinsic_reward)`. `GAILLoss` i `AMPLoss` uczą dyskryminator odróżniający politykę od eksperta.
 
 ## Zgodność z TorchRL
 
-Plik `test/fixtures/torchrl.json` zawiera wyniki oryginalnego TorchRL 0.15.0 z torch 2.15.0. Testy porównują z nim
-47 wariantów funkcji straty (wartości, gradienty wszystkich wag i priorytety), estymatory wartości, rozkłady,
-LSTM i GRU w obu trybach, rekurencyjne PPO, `split_trajectories`, transformacje obrazów i akcji, `TicTacToeEnv`,
-`ActionChunkTransform`, `MultiStep`, `PendulumEnv`, sieci wielu agentów, normalizację wartości,
-planery CEM i MPPI oraz oceny gałęzi MCTS. Dopuszczalna różnica wynosi 1e-4, dla gradientów Decision
-Transformera, dyfuzji i ACT większych od 1 jest względna, a dla `MultiStep` i wahadła 1e-5.
+Plik `test/fixtures/torchrl.json` zawiera wyniki oryginalnego TorchRL 0.15.0 z torch 2.15.0. Testy porównują z nim 55
+wariantów funkcji straty (wartości, gradienty wszystkich wag i priorytety), estymatory wartości, rozkłady, LSTM i GRU w
+obu trybach, rekurencyjne PPO, `split_trajectories`, transformacje obrazów i akcji, `TicTacToeEnv`,
+`ActionChunkTransform`, `MultiStep`, `PendulumEnv`, sieci wielu agentów, normalizację wartości, planery CEM, MPPI i
+TD-MPC2, sieci RSSM Dreamer V3, zapis liczb dwoma punktami oraz oceny gałęzi MCTS. Dopuszczalna różnica wynosi 1e-4, dla
+gradientów Decision Transformera, dyfuzji i ACT większych od 1 jest względna, a dla `MultiStep` i wahadła 1e-5.
 
 Świadome różnice:
 
@@ -294,6 +331,15 @@ Transformera, dyfuzji i ACT większych od 1 jest względna, a dla `MultiStep` i 
 - `DreamerActorLoss` liczy cel TD(lambda) wzdłuż czasu. TorchRL 0.15 podaje estymatorowi słownik bez wymiarów wsadu,
   więc cel jest jednokrokowy i `lmbda` nic nie zmienia.
 - Straty Dreamer zwracają tylko wpisy straty, a dane dla następnej straty są w `world_data` i `imagined_data`.
+- `DreamerV3ActorLoss` ma tę samą poprawkę wymiaru czasu. Przy `use_reinforce: true` nie liczy gradientu przez model, bo
+  strata z niego nie korzysta.
+- `DreamerV3ModelLoss` stosuje `unimix` w obu trybach `kl_mode`. TorchRL pomija tę opcję w trybie `balanced`.
+- Obserwacje porównywane przez `DreamerV3ModelLoss` podaje opcja `reconstructions`, a nie klucze `pixels` i `reco_pixels`.
+- Dreamer V3 nie ma jeszcze gotowych sieci dla obrazów (`DreamerV3ImageEncoder`, `DreamerV3ImageDecoder`) ani polityki
+  dyskretnej `DreamerV3DiscreteActor`. Dla obrazów można użyć `ObsEncoder` i `ObsDecoder`.
+- `TdMpc2Planner` planuje dla całego wsadu naraz, a średnia planu jest we wpisie `:planner_mean`. TorchRL liczy każde
+  środowisko osobno.
+- `TdMpc2Loss` nie obsługuje masek uzupełnionych kroków, więc fragmenty muszą mieć pełną długość `horizon`.
 - `ModelBasedEnv` ma ustalony `batch_size`; kopię o innym tworzy `with_batch_size`. Zastępuje też `DreamerEnv`.
 - `AMPLoss` pochodzi z gałęzi `main` TorchRL, bo wydanie 0.15.0 jej nie ma.
 - `MCTSPlanner` nie ma odpowiednika w TorchRL, który zawiera tylko graf stanów i oceny gałęzi.
