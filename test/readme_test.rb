@@ -13,7 +13,7 @@ class ReadmeTest < TorchTest
     output, = capture_io do
       examples.each { |code| scope.module_eval(code, 'README.md') }
     end
-    assert_equal "[4, 50]\n[4, 50, 1]\n", output
+    assert_equal "[4, 50]\n[4, 50, 1]\n[2, 50]\n[2, 50]\n", output
   end
 
   def test_every_link_to_a_file_exists

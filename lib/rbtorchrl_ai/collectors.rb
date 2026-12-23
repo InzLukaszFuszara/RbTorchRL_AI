@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative 'collectors/split_trajectories'
+require_relative 'collectors/multi_collector'
 
 module RbTorchRLAI
   # Zbieranie danych ze środowisk.

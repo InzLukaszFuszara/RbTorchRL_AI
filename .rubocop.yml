@@ -33,4 +33,4 @@ Metrics/ClassLength:
 
 # n to liczba akcji, a dt krok czasu, tak jak we wzorach i w TorchRL.
 Naming/MethodParameterName:
-  AllowedNames: ['n', 'dt', 'to']
+  AllowedNames: ['id', 'n', 'dt', 'to']

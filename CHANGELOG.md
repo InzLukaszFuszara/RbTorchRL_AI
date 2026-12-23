@@ -1,5 +1,15 @@
 # Zmiany
 
+## 0.5.0
+
+Niewydana na rubygems.org.
+
+- `ParallelEnv`: środowiska w osobnych procesach.
+- `MultiSyncCollector` i `MultiAsyncCollector` z przekazywaniem wag polityki i postępu eksploracji do procesów.
+- `GymnasiumEnv`: środowiska Gymnasium w osobnym procesie Pythona, bez zależności w gemie.
+- `tools/bench_parallel.rb` mierzy szybkość zbierania danych.
+- Procesy potomne wymagają funkcji `fork`, więc nie działają w Windows.
+
 ## 0.4.0
 
 Niewydana na rubygems.org.
