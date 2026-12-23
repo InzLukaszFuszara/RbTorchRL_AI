@@ -1,0 +1,90 @@
+id: networks
+level: basic
+title: { pl: Sieć, która czyta słownik, en: A network that reads a dictionary }
+summary:
+  pl: Połącz sieć neuronową ze środowiskiem i pozwól jej wybierać akcje.
+  en: Connect a neural network to an environment and let it choose actions.
+steps:
+  - title: { pl: Zwykła sieć, en: A plain network }
+    text:
+      pl: |
+        `MLP` przyjmuje i zwraca tensory. Dla CartPole potrzebuje czterech wejść (obserwacja) i dwóch wyjść: po jednej
+        ocenie na akcję.
+      en: |
+        `MLP` takes and returns tensors. For CartPole it needs four inputs (the observation) and two outputs: one score per
+        action.
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      T = RbTorchAI
+      T.manual_seed(0)
+
+      env = RL::Envs::CartPoleEnv.new(batch_size: [8], seed: 0)
+      network = RL::Modules::MLP.new(in_features: 4, out_features: 2, num_cells: [64])
+      p network.forward(env.reset[:observation]).sizes
+    output: |
+      [8, 2]
+  - title: { pl: Wejścia i wyjścia po nazwach, en: Inputs and outputs by name }
+    text:
+      pl: |
+        `TensorDictModule` mówi, z których wpisów sieć ma czytać (`in_keys`) i gdzie zapisać wynik (`out_keys`). Po wywołaniu
+        słownik ma nowy wpis, a pozostałe się nie zmieniają.
+      en: |
+        `TensorDictModule` says which entries the network should read (`in_keys`) and where to store the result (`out_keys`).
+        After the call the dictionary has a new entry and the others stay the same.
+    code: |
+      scorer = RL::Modules::TensorDictModule.new(network, in_keys: [:observation], out_keys: [:scores])
+      state = scorer.call(env.reset)
+      p state.keys.last
+      p state[:scores].sizes
+    output: |
+      :scores
+      [8, 2]
+  - title: { pl: Moduły jeden po drugim, en: Modules one after another }
+    text:
+      pl: |
+        Modułem może być też zwykły blok Ruby. Drugi moduł wybiera akcję z wyższą oceną, a `TensorDictSequential` łączy oba
+        w całość. To już kompletna polityka: czyta obserwację i zapisuje `:action`.
+      en: |
+        A module can also be a plain Ruby block. The second module picks the action with the higher score, and
+        `TensorDictSequential` joins both into one. This is already a complete policy: it reads the observation and writes
+        `:action`.
+    code: |
+      chooser = RL::Modules::TensorDictModule.new(->(scores) { scores.argmax(-1) }, in_keys: [:scores],
+                                                                                    out_keys: [:action])
+      policy = RL::Modules::TensorDictSequential.new(scorer, chooser)
+      p policy.in_keys
+      p policy.out_keys
+    output: |
+      [:observation]
+      [:scores, :action]
+  - title: { pl: Polityka w środowisku, en: The policy in an environment }
+    text:
+      pl: |
+        Politykę przekazujemy do `rollout`, a jej wpisy trafiają do trajektorii. Sieć nie była jeszcze uczona, więc gra
+        kiepsko. Uczeniem zajmiemy się za kilka tutoriali.
+      en: |
+        We pass the policy to `rollout`, and its entries end up in the trajectory. The network has not been trained yet, so
+        it plays poorly. We will get to training in a few tutorials.
+    code: |
+      data = env.rollout(100, policy: policy, break_when_any_done: false)
+      p data[:scores].sizes
+      p T.equal(data[:action], data[:scores].argmax(-1))
+    output: |
+      [8, 100, 2]
+      true
+exercise:
+  text:
+    pl: |
+      Zbuduj dla wahadła politykę, której siecią jest `MLP` o trzech wejściach i jednym wyjściu, zapisującą wynik od razu
+      jako `:action`. Rozegraj 10 kroków jednym wahadłem i wypisz kształt akcji.
+    en: |
+      Build a policy for the pendulum from an `MLP` with three inputs and one output that writes its result directly as
+      `:action`. Play 10 steps with one pendulum and print the shape of the actions.
+  code: |
+    torque = RL::Modules::TensorDictModule.new(RL::Modules::MLP.new(in_features: 3, out_features: 1),
+                                               in_keys: [:observation], out_keys: [:action])
+    p RL::Envs::PendulumEnv.new(seed: 0).rollout(10, policy: torque)[:action].sizes
+  output: |
+    [10, 1]

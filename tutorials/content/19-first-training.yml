@@ -1,0 +1,112 @@
+id: first-training
+level: basic
+seconds: 20
+title: { pl: Pierwsza nauczona polityka, en: Your first trained policy }
+summary:
+  pl: Napisz od zera algorytm REINFORCE i naucz sieć utrzymywać drążek.
+  en: Write the REINFORCE algorithm from scratch and teach a network to balance the pole.
+steps:
+  - title: { pl: Środowisko i aktor, en: The environment and the actor }
+    text:
+      pl: |
+        Łączymy to, co już znasz: 16 gier naraz, limit 200 kroków i aktora, który losuje jedną z dwóch akcji.
+      en: |
+        We combine what you already know: 16 games at once, a limit of 200 steps, and an actor that draws one of two actions.
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      T = RbTorchAI
+      T.manual_seed(0)
+
+      def make_env(seed)
+        RL::Envs::TransformedEnv.new(RL::Envs::CartPoleEnv.new(batch_size: [16], seed: seed),
+                                     RL::Envs::StepCounter.new(max_steps: 200))
+      end
+
+      env = make_env(0)
+      logits = RL::Modules::TensorDictModule.new(RL::Modules::MLP.new(in_features: 4, out_features: 2, num_cells: [64]),
+                                                 in_keys: [:observation], out_keys: [:logits])
+      actor = RL::Modules::ProbabilisticActor.new(logits, in_keys: [:logits],
+                                                          distribution_class: RL::Modules::Distributions::Categorical)
+      p actor.call(env.reset)[:action].sizes
+    output: |
+      [16]
+  - title: { pl: Zbierz dane i oceń ruchy, en: Collect data and judge the moves }
+    text:
+      pl: |
+        Gramy bieżącą polityką po 200 kroków w każdej z 16 gier i liczymy sumę przyszłych nagród każdego ruchu. Odejmujemy
+        średnią i dzielimy przez odchylenie: ruchy lepsze od przeciętnych mają wtedy ocenę dodatnią, a gorsze ujemną.
+        `NoGradGuard` wyłącza zapamiętywanie działań, bo przy zbieraniu danych gradient nie jest potrzebny.
+      en: |
+        We play 200 steps in each of the 16 games with the current policy and compute the sum of future rewards of every move.
+        We subtract the mean and divide by the deviation: moves better than average then get a positive score and worse ones a
+        negative score. `NoGradGuard` turns off remembering operations, because collecting data needs no gradient.
+    code: |
+      def collect(env, actor)
+        data = T::NoGradGuard.new { env.rollout(200, policy: actor, break_when_any_done: false) }
+        future = RL::Objectives::ValueFunctional.reward2go(data[:next, :reward], data[:next, :done], 0.99)
+        data.set(:score, ((future - future.mean) / future.std).squeeze(-1))
+      end
+
+      data = collect(env, actor)
+      p data[:score].sizes
+      p data[:score].mean.abs.item < 0.001
+    output: |
+      [16, 200]
+      true
+  - title: { pl: Strata REINFORCE, en: The REINFORCE loss }
+    text:
+      pl: |
+        Cały algorytm to jedna linia: zwiększ prawdopodobieństwo ruchów z dodatnią oceną, a zmniejsz z ujemną. Optymalizator
+        zmniejsza stratę, stąd minus. Liczymy średnią z iloczynu logarytmu prawdopodobieństwa i oceny.
+      en: |
+        The whole algorithm is one line: raise the probability of moves with a positive score and lower it for those with a
+        negative one. The optimizer reduces the loss, hence the minus. We take the mean of the log-probability multiplied by
+        the score.
+    code: |
+      def policy_loss(actor, data)
+        -(actor.dist(data).log_prob(data[:action]) * data[:score]).mean
+      end
+
+      policy_loss(actor, data).backward
+      p actor.parameters.all? { |weights| weights.grad.abs.sum.item.positive? }
+    output: |
+      true
+  - title: { pl: Ucz się, en: Learn }
+    text:
+      pl: |
+        Powtarzamy 60 razy: zbierz dane, policz stratę, popraw wagi. Potem oceniamy politykę w nowym środowisku. Losowe akcje
+        dają około 20 punktów, a nauczona sieć zbliża się do 200, czyli maksimum.
+      en: |
+        We repeat 60 times: collect data, compute the loss, adjust the weights. Then we evaluate the policy in a new
+        environment. Random actions give about 20 points, while the trained network gets close to 200, the maximum.
+    code: |
+      evaluator = RL::Trainers::Evaluator.new(make_env(1), actor, interval: 1, max_steps: 200)
+      before = evaluator.evaluate
+      optimizer = T::Optim::Adam.new(actor.parameters, lr: 0.01)
+      60.times do
+        data = collect(env, actor)
+        optimizer.zero_grad
+        policy_loss(actor, data).backward
+        optimizer.step
+      end
+      after = evaluator.evaluate
+      puts "before ≈ #{before.round}, after ≈ #{after.round}"
+      p after > 150
+    output: |
+      before ≈ 25, after ≈ 200
+      true
+exercise:
+  text:
+    pl: |
+      Zobacz, jak pewna siebie jest nauczona polityka: porównaj średnią entropię `actor.dist(data).entropy` z wartością ln 2
+      dla polityki, która wybiera na chybił trafił. Powinna być wyraźnie mniejsza.
+    en: |
+      See how confident the trained policy is: compare the mean entropy `actor.dist(data).entropy` with ln 2, the value for a
+      policy that picks at random. It should be clearly smaller.
+  code: |
+    entropy = actor.dist(data).entropy.mean.item
+    p entropy < 0.9 * Math.log(2)
+  output: |
+    true

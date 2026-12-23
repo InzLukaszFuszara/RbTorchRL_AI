@@ -1,0 +1,134 @@
+id: team-of-agents
+level: expert
+seconds: 30
+title: { pl: Zespół agentów, en: A team of agents }
+summary:
+  pl: Naucz dwóch agentów dzielić się celami bez porozumiewania się, algorytmem MAPPO.
+  en: Teach two agents to share out goals without communicating, using the MAPPO algorithm.
+steps:
+  - title: { pl: Gra zespołowa, en: A team game }
+    text:
+      pl: |
+        W `SpreadEnv` agenci mają zająć różne cele i się nie zderzać. Nagroda jest wspólna, więc jeśli obaj pobiegną do tego
+        samego celu, traci cały zespół. Dane agentów są we wpisie `:agents` i mają dodatkowy wymiar: numer agenta.
+      en: |
+        In `SpreadEnv` the agents have to occupy different goals without colliding. The reward is shared, so if both run to the
+        same goal the whole team loses. The data of the agents is in the `:agents` entry and has an extra dimension: the agent
+        number.
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      T = RbTorchAI
+      M = RL::Modules
+      T.manual_seed(0)
+      AGENTS = 2
+      LENGTH = 25
+
+      def make_env(seed)
+        RL::Envs::TransformedEnv.new(RL::Envs::SpreadEnv.new(n_agents: AGENTS, batch_size: [64], seed: seed),
+                                     RL::Envs::StepCounter.new(max_steps: LENGTH))
+      end
+
+      env = make_env(0)
+      step = env.rand_step
+      p step[:agents, :observation].sizes
+      p step[:agents, :action].sizes
+      p step[:next, :reward].sizes
+    output: |
+      [64, 2, 10]
+      [64, 2]
+      [64, 1]
+  - title: { pl: "Wspólne wagi, osobne decyzje", en: "Shared weights, separate decisions" }
+    text:
+      pl: |
+        `MultiAgentMLP` z `centralized: false` podaje każdemu agentowi tylko jego obserwację. `share_params: true` oznacza
+        jedną sieć dla wszystkich: doświadczenie jednego agenta uczy też drugiego.
+      en: |
+        `MultiAgentMLP` with `centralized: false` gives each agent only its own observation. `share_params: true` means one
+        network for everyone: the experience of one agent also teaches the other.
+    code: |
+      inputs = env.observation_spec[:agents, :observation].shape.last
+      network = lambda do |outputs, centralized|
+        M::MultiAgentMLP.new(in_features: inputs, out_features: outputs, n_agents: AGENTS, num_cells: [64, 64],
+                             centralized: centralized, share_params: true)
+      end
+      logits = M::TensorDictModule.new(network.call(5, false), in_keys: [%i[agents observation]],
+                                                               out_keys: [%i[agents logits]])
+      actor = M::ProbabilisticActor.new(logits, in_keys: [%i[agents logits]], out_key: %i[agents action],
+                                                distribution_class: M::Distributions::Categorical, return_log_prob: true)
+      p actor.call(env.reset)[:agents, :action].sizes
+    output: |
+      [64, 2]
+  - title: { pl: Krytyk widzi wszystko, en: The critic sees everything }
+    text:
+      pl: |
+        W czasie uczenia możemy zdradzić więcej niż w czasie gry. Krytyk z `centralized: true` widzi obserwacje całego zespołu,
+        więc lepiej ocenia sytuację. Sprawdźmy różnicę: zmieniamy obserwację drugiego agenta i patrzymy, czy zmienił się wynik
+        dla pierwszego.
+      en: |
+        During training we can reveal more than during play. A critic with `centralized: true` sees the observations of the
+        whole team, so it judges the situation better. Let us check the difference: we change the observation of the second
+        agent and see whether the result for the first one changes.
+    code: |
+      critic = M::TensorDictModule.new(network.call(1, true), in_keys: [%i[agents observation]],
+                                                              out_keys: [%i[agents state_value]])
+      seen = env.reset[:agents, :observation]
+      changed = T.stack([seen.select(1, 0), seen.select(1, 1) + 1], 1)
+      [logits, critic].each do |part|
+        before, after = [seen, changed].map { |view| part.network.forward(view).select(1, 0) }
+        p T.equal(before, after)
+      end
+    output: |
+      true
+      false
+  - title: { pl: Uczenie MAPPO, en: MAPPO training }
+    text:
+      pl: |
+        `MAPPOLoss` to PPO dla zespołu. `PopArtValueNorm` pilnuje skali wartości, bo nagrody w tej grze są duże i ujemne.
+        Resztę pętli prowadzi zwykły `Trainer`.
+      en: |
+        `MAPPOLoss` is PPO for a team. `PopArtValueNorm` keeps the values in a sensible scale, because the rewards in this game
+        are large and negative. The ordinary `Trainer` runs the rest of the loop.
+    code: |
+      team_score = lambda do |policy|
+        T::NoGradGuard.new { make_env(1).rollout(LENGTH, policy: policy)[:next, :reward].sum([1]).mean.item }
+      end
+      random = team_score.call(nil)
+
+      loss = RL::Objectives::MAPPOLoss.new(actor, critic, value_norm: M::PopArtValueNorm.new(beta: 0.99))
+      loss.make_value_estimator(gamma: 0.95, lmbda: 0.95)
+      buffer = RL::Data::ReplayBuffer.new(storage: RL::Data::LazyTensorStorage.new(3200), batch_size: 800,
+                                          sampler: RL::Data::SamplerWithoutReplacement.new)
+      RL::Trainers::Trainer.new(
+        collector: RL::Collectors::Collector.new(env, actor, frames_per_batch: 3200, total_frames: 192_000),
+        loss: loss, replay_buffer: buffer, optim_steps: 40, clear_buffer: true, clip_grad_norm: 0.5,
+        optimizer: T::Optim::Adam.new(loss.parameters, lr: 1e-3), preprocess: loss.value_estimator
+      ).train
+      trained = team_score.call(actor)
+      puts "random ≈ #{random.round}, trained ≈ #{trained.round}"
+      p trained > random * 0.7
+    output: |
+      random ≈ -41, trained ≈ -19
+      true
+exercise:
+  text:
+    pl: |
+      Sprawdź, czy agenci naprawdę zajmują różne cele. Wpis `:state` zawiera na początku położenia agentów (4 liczby), potem ich
+      prędkości (4) i położenia celów (4). Rozegraj grę bez losowania akcji i policz, jaka część z 64 zespołów na końcu pokrywa
+      oba cele z odległości mniejszej niż 0,5. Powinna być większa niż połowa.
+    en: |
+      Check whether the agents really occupy different goals. The `:state` entry starts with the positions of the agents
+      (4 numbers), followed by their speeds (4) and the positions of the goals (4). Play a game without drawing actions and
+      compute what share of the 64 teams cover both goals from a distance below 0.5 at the end. It should be more than half.
+  code: |
+    final = T::NoGradGuard.new do
+      M.with_exploration_type(:deterministic) { make_env(2).rollout(LENGTH, policy: actor) }
+    end
+    state = final[:next, :state].select(1, -1)
+    agents = state.narrow(1, 0, 4).reshape([64, 1, 2, 2])
+    goals = state.narrow(1, 8, 4).reshape([64, 2, 1, 2])
+    nearest = (goals - agents).square.sum([-1]).sqrt.amin([-1])
+    p nearest.lt(0.5).all(1).to(:float32).mean.item > 0.5
+  output: |
+    true

@@ -1,0 +1,193 @@
+id: tree-search
+level: expert
+seconds: 40
+title: { pl: Przeszukiwanie drzewa i samouczenie, en: Tree search and self-play }
+summary:
+  pl: Zbuduj miniaturę AlphaZero dla kółka i krzyżyka, od losowych dogrywek po sieć, która kieruje przeszukiwaniem.
+  en: Build a miniature AlphaZero for tic-tac-toe, from random playouts to a network that guides the search.
+steps:
+  - title: { pl: Plansza z punktu widzenia gracza, en: The board as the player sees it }
+    text:
+      pl: |
+        `TicTacToeEnv` prowadzi grę dwóch osób. We wpisie `:board` pola gracza, który ma ruch, to 1, przeciwnika 0, a wolne -1.
+        `:mask` wskazuje dozwolone ruchy, a `:turn` numer gracza. Po ruchu perspektywa się odwraca, więc zajęty środek ma
+        wartość 0.
+      en: |
+        `TicTacToeEnv` runs a game for two. In the `:board` entry the squares of the player to move are 1, those of the opponent
+        0, and free ones -1. `:mask` shows the allowed moves and `:turn` the number of the player. After a move the perspective
+        flips, so the taken center has the value 0.
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      T = RbTorchAI
+      M = RL::Modules
+      T.manual_seed(0)
+
+      game = RL::Envs::TicTacToeEnv.new(seed: 0)
+      state = game.reset
+      state[:action] = 4
+      following = RL::Envs.step_mdp(game.step(state))
+      puts following[:board]
+      p following[:turn].item
+      p following[:mask].to(:int64).sum.item
+    output: |
+      -1 -1 -1
+      -1  0 -1
+      -1 -1 -1
+      [ CPULongType{3,3} ]
+      1
+      8
+  - title: { pl: Monte Carlo Tree Search, en: Monte Carlo Tree Search }
+    text:
+      pl: |
+        `MCTSPlanner` sprawdza możliwe ciągi ruchów i ocenia pozycje losowymi dogrywkami, coraz częściej zaglądając w obiecujące
+        gałęzie. `:action_visits` mówi, ile razy sprawdził każdy ruch. W tej pozycji gracz ma dwa pola w górnym wierszu i może
+        wygrać, stawiając na polu 2.
+      en: |
+        `MCTSPlanner` tries possible sequences of moves and rates positions with random playouts, looking more and more often
+        into promising branches. `:action_visits` tells how many times it tried each move. In this position the player has two
+        squares in the top row and can win by taking square 2.
+    code: |
+      teacher = M::MCTSPlanner.new(game, simulations: 40, observation_keys: %i[board turn], player_key: :turn)
+      position = game.reset
+      [0, 3, 1, 4].each do |move|
+        position[:action] = move
+        position = RL::Envs.step_mdp(game.step(position))
+      end
+      decision = teacher.call(position)
+      p decision[:action].item
+      p decision[:action_visits].argmax.item
+    output: |
+      2
+      2
+  - title: { pl: Gra ze sobą, en: Playing against itself }
+    text:
+      pl: |
+        Planista gra 30 partii sam ze sobą, losując ruchy proporcjonalnie do liczby sprawdzeń, żeby partie były różne. Z każdej
+        pozycji zapisujemy, jak rozłożył uwagę i kto w końcu wygrał, z punktu widzenia gracza na ruchu. Obrót planszy o 90 stopni
+        niczego nie zmienia w grze, więc dostajemy cztery razy więcej danych za darmo.
+      en: |
+        The planner plays 30 games against itself, drawing moves in proportion to the number of visits so that the games differ.
+        For each position we record how it divided its attention and who won in the end, from the point of view of the player to
+        move. Rotating the board by 90 degrees changes nothing in the game, so we get four times more data for free.
+    code: |
+      varied = lambda do |view|
+        visits = teacher.call(view)[:action_visits].to(:float32)
+        view.set(:action, T.multinomial(visits, 1).squeeze(0))
+      end
+
+      played = Array.new(30) do
+        teacher.clear
+        record = game.rollout(9, policy: varied)
+        winner = record[:next, :reward].sum.item
+        record.set(:result, (1 - (record[:turn] * 2)).to(:float32) * winner)
+        record.select(:board, :action_visits, :result)
+      end
+      positions = RL::TensorDict.cat(played)
+      turned = 4.times.map do |quarter|
+        visits = positions[:action_visits].to(:float32).reshape([-1, 3, 3])
+        RL::TensorDict.new({ board: T.rot90(positions[:board], quarter, [1, 2]), result: positions[:result],
+                             attention: T.rot90(visits, quarter, [1, 2]).flatten(1) / 40 }, positions.batch_size)
+      end
+      data = RL::TensorDict.cat(turned)
+      p data[:attention].sum([1]).amax([0]).item.round(2)
+      p data.size == positions.size * 4
+    output: |
+      1.0
+      true
+  - title: { pl: Sieć uczy się od planisty, en: The network learns from the planner }
+    text:
+      pl: |
+        Jedna sieć podaje dziesięć liczb: ocenę każdego z dziewięciu pól i przewidywany wynik. Pierwsza część straty uczy ją
+        wybierać jak planista, a druga zgadywać zwycięzcę. Sprawdzamy ją bez żadnego przeszukiwania w 500 partiach z losowym
+        przeciwnikiem (`single_player: true`).
+      en: |
+        A single network gives ten numbers: a score for each of the nine squares and the predicted result. The first part of the
+        loss teaches it to choose like the planner and the second to guess the winner. We test it without any search in 500
+        games against a random opponent (`single_player: true`).
+    code: |
+      network = M::MLP.new(in_features: 18, out_features: 10, num_cells: [64, 64], activation: :relu)
+      look = lambda do |board|
+        scores, result = network.forward(T.cat([board.eq(1), board.eq(0)], -1).flatten(-2).to(:float32)).split([9, 1], -1)
+        [scores, result.tanh]
+      end
+
+      wins = lambda do
+        env = RL::Envs::TicTacToeEnv.new(batch_size: [500], seed: 1, single_player: true)
+        instinct = ->(view) { view.set(:action, look.call(view[:board]).first.masked_fill(~view[:mask], -1e9).argmax(-1)) }
+        rounds = env.rollout(5, policy: instinct, break_when_any_done: false)
+        done = rounds[:next, :done].to(:int64)
+        first_game = (done.cumsum(1) - done).eq(0)
+        (rounds[:next, :reward] * first_game).eq(1).sum.item / 5.0
+      end
+
+      untrained = wins.call
+      buffer = RL::Data::ReplayBuffer.new(storage: RL::Data::LazyTensorStorage.new(data.size), batch_size: 128)
+      buffer.extend(data)
+      optimizer = T::Optim::Adam.new(network.parameters, lr: 3e-3)
+      600.times do
+        batch = buffer.sample
+        scores, result = look.call(batch[:board])
+        imitation = -(batch[:attention] * T.log_softmax(scores, -1)).sum([-1]).mean
+        optimizer.zero_grad
+        (imitation + (result - batch[:result]).square.mean).backward
+        optimizer.step
+      end
+      trained = wins.call
+      puts "wins: untrained ≈ #{untrained.round}%, trained ≈ #{trained.round}%"
+      p trained > untrained
+    output: |
+      wins: untrained ≈ 57%, trained ≈ 86%
+      true
+  - title: { pl: Sieć kieruje przeszukiwaniem, en: The network guides the search }
+    text:
+      pl: |
+        Teraz `evaluator` zastępuje losowe dogrywki siecią, a `PUCTScore` kieruje uwagę na ruchy, które sieć uważa za dobre.
+        To pomysł AlphaZero. Pełny algorytm powtarza ten cykl: lepsza sieć daje lepszego planistę, a ten lepsze dane.
+      en: |
+        Now `evaluator` replaces random playouts with the network, and `PUCTScore` directs attention to moves that the network
+        considers good. This is the idea of AlphaZero. The full algorithm repeats this cycle: a better network gives a better
+        planner, which gives better data.
+    code: |
+      judge = lambda do |view|
+        scores, result = look.call(view[:board])
+        [result.item, T.softmax(scores, -1)]
+      end
+      guided = M::MCTSPlanner.new(game, simulations: 20, evaluator: judge, score: M::PUCTScore.new(coefficient: 1.5),
+                                        observation_keys: %i[board turn], player_key: :turn)
+      results = Array.new(20) do
+        guided.clear
+        view = game.reset
+        reward = 0
+        until view[:done].item
+          view[:turn].item.zero? ? guided.call(view) : game.rand_action(view)
+          step = game.step(view)
+          reward = step[:next, :reward].item
+          view = RL::Envs.step_mdp(step)
+        end
+        reward
+      end
+      puts "won ≈ #{results.count(1.0)} of 20"
+      p results.count(1.0) >= 14
+    output: |
+      won ≈ 20 of 20
+      true
+exercise:
+  text:
+    pl: |
+      Sprawdź, czy planista umie się bronić. Zagraj ruchy 0, 4, 1 (gracz 0 grozi polem 2) i zapytaj `teacher` o ruch gracza 1.
+      Jedyny dobry ruch to 2. Użyj nowego planisty z 200 symulacjami, żeby odpowiedź była pewna.
+    en: |
+      Check whether the planner can defend. Play the moves 0, 4, 1 (player 0 threatens square 2) and ask for the move of
+      player 1. The only good move is 2. Use a new planner with 200 simulations so that the answer is certain.
+  code: |
+    defender = M::MCTSPlanner.new(game, simulations: 200, observation_keys: %i[board turn], player_key: :turn)
+    threat = game.reset
+    [0, 4, 1].each do |move|
+      threat[:action] = move
+      threat = RL::Envs.step_mdp(game.step(threat))
+    end
+    p defender.call(threat)[:action].item
+  output: |
+    2

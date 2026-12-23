@@ -1,0 +1,95 @@
+id: tensordict
+level: basic
+title: { pl: "TensorDict: słownik tensorów", en: "TensorDict: a dictionary of tensors" }
+summary:
+  pl: Poznaj strukturę, w której środowiska, sieci i bufory wymieniają dane.
+  en: Meet the structure that environments, networks and buffers use to exchange data.
+steps:
+  - title: { pl: Utwórz słownik, en: Create a dictionary }
+    text:
+      pl: |
+        `TensorDict` przechowuje tensory pod nazwami. Drugi argument to kształt wsadu, czyli pierwsze wymiary wspólne dla
+        wszystkich wpisów. Tu mamy cztery przypadki: każdy z trzema liczbami obserwacji i jedną nagrodą.
+      en: |
+        `TensorDict` stores tensors under names. The second argument is the batch shape, that is, the first dimensions
+        shared by all entries. Here we have four cases, each with three observation numbers and one reward.
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      T = RbTorchAI
+
+      data = RL::TensorDict.new({ observation: T.zeros([4, 3]), reward: T.ones([4, 1]) }, [4])
+      p data.batch_size
+      p data[:observation].sizes
+      puts data
+    output: |
+      [4]
+      [4, 3]
+      TensorDict({observation: Tensor([4, 3], float32), reward: Tensor([4, 1], float32)}, batch_size=[4])
+  - title: { pl: Zagnieżdżone wpisy, en: Nested entries }
+    text:
+      pl: |
+        Wpis może być kolejnym słownikiem. Zagnieżdżony klucz podaje się po przecinku, a brakujące poziomy powstają same.
+        Tak środowiska zapisują skutek ruchu pod kluczem `:next`.
+      en: |
+        An entry can be another dictionary. Separate the parts of a nested key with a comma; missing levels are created
+        automatically. This is how environments store the result of a move under the `:next` key.
+    code: |
+      data[:next, :observation] = T.ones([4, 3])
+      data[:next, :done] = T.zeros([4, 1], dtype: :bool)
+      p data.keys
+      p data.keys(nested: true)
+      p data[:next, :done].sizes
+    output: |
+      [:observation, :reward, :next]
+      [:observation, :reward, :next, [:next, :observation], [:next, :done]]
+      [4, 1]
+  - title: { pl: Pilnowany kształt, en: The shape is checked }
+    text:
+      pl: |
+        Słownik nie przyjmie tensora, który nie pasuje do wsadu. Dzięki temu pomyłkę w wymiarach widać od razu, a nie
+        dopiero w czasie uczenia.
+      en: |
+        The dictionary rejects a tensor that does not match the batch. You see a mistake in dimensions right away instead
+        of only during training.
+    code: |
+      begin
+        data[:action] = T.zeros([3])
+      rescue ArgumentError => e
+        puts e.message
+      end
+    output: |
+      Entry :action has shape [3], incompatible with batch_size [4]
+  - title: { pl: Wybieraj i usuwaj wpisy, en: Select and remove entries }
+    text:
+      pl: |
+        `select` tworzy słownik z podanymi wpisami, a `exclude` bez nich. Oryginał zostaje bez zmian. `key?` sprawdza, czy
+        wpis istnieje, a `get` pozwala podać wartość domyślną.
+      en: |
+        `select` creates a dictionary with the given entries and `exclude` one without them. The original stays unchanged.
+        `key?` checks whether an entry exists, and `get` lets you give a default value.
+    code: |
+      p data.select(:observation, :reward).keys
+      p data.exclude(:next).keys
+      p data.key?(%i[next done])
+      p data.get(:action, nil)
+    output: |
+      [:observation, :reward]
+      [:observation, :reward]
+      true
+      nil
+exercise:
+  text:
+    pl: |
+      Utwórz słownik dla dwóch gier z wpisem `:score` równym `[[1.0], [2.0]]`. Dodaj wpis `:double` z podwojonymi wynikami
+      i wypisz jego sumę.
+    en: |
+      Create a dictionary for two games with a `:score` entry equal to `[[1.0], [2.0]]`. Add a `:double` entry with the
+      scores doubled and print its sum.
+  code: |
+    games = RL::TensorDict.new({ score: T.tensor([[1.0], [2.0]]) }, [2])
+    games[:double] = games[:score] * 2
+    p games[:double].sum.item
+  output: |
+    6.0

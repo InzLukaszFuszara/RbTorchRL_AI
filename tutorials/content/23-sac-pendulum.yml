@@ -1,0 +1,111 @@
+id: sac-pendulum
+level: intermediate
+seconds: 40
+title: { pl: Rozhuśtaj wahadło z SAC, en: Swing up a pendulum with SAC }
+summary:
+  pl: Naucz agenta sterować silnikiem o akcji ciągłej algorytmem Soft Actor-Critic.
+  en: Teach an agent to control a motor with a continuous action using Soft Actor-Critic.
+steps:
+  - title: { pl: Zadanie, en: The task }
+    text:
+      pl: |
+        Silnik jest za słaby, żeby podnieść wahadło od razu. Trzeba je najpierw rozhuśtać. Nagroda jest karą za odchylenie od
+        pionu, więc najlepszy wynik jest bliski zera. Sprawdzamy, ile dostaje losowa polityka w grze o 200 krokach.
+      en: |
+        The motor is too weak to lift the pendulum straight away. It has to be swung first. The reward is a penalty for being
+        away from upright, so the best score is close to zero. We check how much a random policy gets in a game of 200 steps.
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      T = RbTorchAI
+      M = RL::Modules
+      T.manual_seed(0)
+
+      def score(policy)
+        env = RL::Envs::PendulumEnv.new(batch_size: [32], seed: 1)
+        RL::Trainers::Evaluator.new(env, policy, interval: 1, max_steps: 200).evaluate
+      end
+
+      env = RL::Envs::TransformedEnv.new(RL::Envs::PendulumEnv.new(batch_size: [4], seed: 0),
+                                         RL::Envs::StepCounter.new(max_steps: 200))
+      random_score = score(M::RandomPolicy.new(RL::Envs::PendulumEnv.new(batch_size: [32]).action_spec))
+      puts "random ≈ #{random_score.round}"
+    output: |
+      random ≈ -1179
+  - title: { pl: Aktor i sieć Q, en: The actor and the Q network }
+    text:
+      pl: |
+        Aktor losuje moment siły z rozkładu `TanhNormal`. Akcji ciągłych nie da się wypisać i porównać, więc sieć Q dostaje
+        akcję na wejściu obok obserwacji: 3 + 1 = 4 liczby. `ValueOperator` skleja podane wpisy.
+      en: |
+        The actor draws a torque from a `TanhNormal` distribution. Continuous actions cannot be listed and compared, so the Q
+        network gets the action as input next to the observation: 3 + 1 = 4 numbers. `ValueOperator` joins the given entries.
+    code: |
+      mlp = lambda do |inputs, outputs|
+        M::MLP.new(in_features: inputs, out_features: outputs, num_cells: [128, 128], activation: :relu)
+      end
+      parameters = M::TensorDictModule.new(M::Sequential.new(mlp.call(3, 2), M::NormalParamExtractor.new),
+                                           in_keys: [:observation], out_keys: %i[loc scale])
+      actor = M::ProbabilisticActor.new(parameters, in_keys: %i[loc scale],
+                                                    distribution_class: M::Distributions::TanhNormal,
+                                                    distribution_options: { low: -2.0, high: 2.0 })
+      qvalue = M::ValueOperator.new(mlp.call(4, 1), in_keys: %i[observation action])
+      p qvalue.call(actor.call(env.reset)).get(:state_action_value).sizes
+    output: |
+      [4, 1]
+  - title: { pl: Co liczy strata, en: What the loss computes }
+    text:
+      pl: |
+        SAC nagradza nie tylko wynik, ale i losowość polityki, dzięki czemu agent długo próbuje różnych ruchów. Strata ma trzy
+        części: aktora, sieci Q (dwie kopie, z których liczy się ostrożniejsza) i współczynnika `alpha`, który waży losowość
+        i też jest uczony.
+      en: |
+        SAC rewards not only the score but also the randomness of the policy, so the agent keeps trying different moves for a
+        long time. The loss has three parts: the actor, the Q network (two copies, of which the more cautious counts) and the
+        `alpha` factor, which weighs randomness and is learned as well.
+    code: |
+      loss = RL::Objectives::SACLoss.new(actor, qvalue, action_spec: env.action_spec)
+      losses = loss.call(env.rollout(10).flatten)
+      p losses.keys.grep(/^loss_/)
+      p losses[:alpha].item
+    output: |
+      [:loss_actor, :loss_qvalue, :loss_alpha]
+      1.0
+  - title: { pl: Uczenie, en: Training }
+    text:
+      pl: |
+        `SACTrainer` zbiera najpierw 1000 losowych kroków, a potem na przemian gra i uczy się z bufora. Wystarcza 8000 kroków
+        gry. Wynik powyżej -300 oznacza, że wahadło zwykle szybko staje pionowo i tak zostaje.
+      en: |
+        `SACTrainer` first collects 1000 random steps and then alternates between playing and learning from the buffer. 8000
+        game steps are enough. A score above -300 means that the pendulum usually gets upright quickly and stays there.
+    code: |
+      trainer = RL::Trainers::SACTrainer.from_env(env, actor: actor, qvalue: qvalue, total_frames: 8000,
+                                                       learning_rate: 1e-3, utd_ratio: 0.5, batch_size: 128)
+      trainer.train
+      trained_score = score(actor)
+      puts "trained ≈ #{trained_score.round}"
+      p trained_score > -300
+    output: |
+      trained ≈ -122
+      true
+exercise:
+  text:
+    pl: |
+      Rozegraj 200 kroków nauczonym aktorem bez losowania (`with_exploration_type(:deterministic)`) i sprawdź, czy na końcu
+      większość z 32 wahadeł stoi pionowo: kosinus kąta, czyli pierwsza liczba obserwacji, jest większy niż 0,9.
+    en: |
+      Play 200 steps with the trained actor without drawing (`with_exploration_type(:deterministic)`) and check whether at the
+      end most of 32 pendulums stand upright: the cosine of the angle, the first number of the observation, is greater than
+      0.9.
+  code: |
+    swings = T::NoGradGuard.new do
+      M.with_exploration_type(:deterministic) do
+        RL::Envs::PendulumEnv.new(batch_size: [32], seed: 2).rollout(200, policy: actor)
+      end
+    end
+    upright = swings[:next, :observation].select(1, -1).select(-1, 0).gt(0.9)
+    p upright.to(:int64).sum.item > 16
+  output: |
+    true

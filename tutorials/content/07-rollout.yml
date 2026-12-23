@@ -1,0 +1,99 @@
+id: rollout
+level: basic
+title: { pl: Zapis przebiegu gry, en: Recording a game }
+summary:
+  pl: Odczytaj z trajektorii obserwacje, akcje, nagrody i koniec gry.
+  en: Read observations, actions, rewards and the end of the game from a trajectory.
+steps:
+  - title: { pl: Rozegraj i zapisz, en: Play and record }
+    text:
+      pl: |
+        `rollout` zwraca `TensorDict`, w którym ostatnim wymiarem wsadu jest czas. Taki zapis nazywamy trajektorią.
+        Ziarno `seed` sprawia, że gra zaczyna się zawsze tak samo.
+      en: |
+        `rollout` returns a `TensorDict` whose last batch dimension is time. Such a record is called a trajectory.
+        The `seed` makes the game always start the same way.
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      T = RbTorchAI
+      T.manual_seed(0)
+
+      env = RL::Envs::PendulumEnv.new(seed: 0)
+      game = env.rollout(50)
+      p game.batch_size
+      p game[:observation].sizes
+      p game[:action].sizes
+    output: |
+      [50]
+      [50, 3]
+      [50, 1]
+  - title: { pl: Teraz i następny krok, en: Now and the next step }
+    text:
+      pl: |
+        Wpis `:observation` to to, co agent widział przed ruchem, a `[:next, :observation]` to skutek ruchu. Obserwacja
+        następnego kroku jest więc zapisana dwa razy. Dzięki temu każdy krok można później oglądać osobno.
+      en: |
+        The `:observation` entry is what the agent saw before the move, and `[:next, :observation]` is the result of the
+        move. The observation of the next step is therefore stored twice. Thanks to this each step can later be looked at
+        on its own.
+    code: |
+      after = game[:next, :observation]
+      p T.equal(after[0], game[:observation][1])
+      p T.equal(after[0], game[:observation][0])
+    output: |
+      true
+      false
+  - title: { pl: Suma nagród, en: The sum of rewards }
+    text:
+      pl: |
+        Wahadło ma stać pionowo do góry. Nagroda jest ujemna i tym bliższa zera, im bliżej tego celu. Suma nagród z całej
+        gry to jej wynik i to ją agent ma zwiększać.
+      en: |
+        The pendulum should stand straight up. The reward is negative and gets closer to zero the closer we are to that goal.
+        The sum of rewards over the whole game is its score, and this is what the agent should increase.
+    code: |
+      rewards = game[:next, :reward]
+      p rewards.sizes
+      p rewards.max.item <= 0
+      p rewards.sum.item < -50
+    output: |
+      [50, 1]
+      true
+      true
+  - title: { pl: Dlaczego gra się skończyła, en: Why the game ended }
+    text:
+      pl: |
+        Są dwa powody końca. `:terminated` oznacza, że gra naprawdę się skończyła, np. drążek upadł. `:truncated` oznacza,
+        że przerwaliśmy ją sami, np. po limicie kroków. `:done` jest prawdą w obu przypadkach. Wahadło nie ma końca, więc
+        `rollout` zatrzymał tylko nasz limit 50 kroków.
+      en: |
+        There are two reasons for an end. `:terminated` means the game is really over, for example the pole fell.
+        `:truncated` means we stopped it ourselves, for example after a step limit. `:done` is true in both cases.
+        The pendulum has no end, so only our limit of 50 steps stopped the `rollout`.
+    code: |
+      p game[:next, :done].any.item
+      fall = RL::Envs::CartPoleEnv.new(seed: 0).rollout(500)
+      p fall[:next, :terminated][-1].item
+      p fall[:next, :truncated][-1].item
+    output: |
+      false
+      true
+      false
+exercise:
+  text:
+    pl: |
+      Znajdź w trajektorii `game` krok z najwyższą nagrodą i sprawdź, czy wahadło było wtedy wyżej niż w kroku z najniższą.
+      Wysokość to pierwsza liczba obserwacji, czyli kosinus kąta. Użyj `argmax` i `argmin`.
+    en: |
+      Find the step with the highest reward in the `game` trajectory and check whether the pendulum was higher then than in
+      the step with the lowest reward. The height is the first number of the observation, the cosine of the angle.
+      Use `argmax` and `argmin`.
+  code: |
+    heights = game[:observation].select(-1, 0)
+    best = rewards.squeeze(-1).argmax.item
+    worst = rewards.squeeze(-1).argmin.item
+    p heights[best].item > heights[worst].item
+  output: |
+    true

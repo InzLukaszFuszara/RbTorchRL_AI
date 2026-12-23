@@ -1,0 +1,104 @@
+id: q-values
+level: basic
+title: { pl: Wartości akcji, en: Action values }
+summary:
+  pl: Oceń, ile nagród przyniesie każda akcja, i czasem zagraj inaczej, żeby to sprawdzić.
+  en: Estimate how much reward each action will bring, and sometimes play differently to check.
+steps:
+  - title: { pl: Sieć jako krytyk akcji, en: A network that rates actions }
+    text:
+      pl: |
+        Wartość akcji, oznaczana literą Q, to przewidywana suma przyszłych nagród po wykonaniu tej akcji. `QValueActor` pyta
+        sieć o wartość każdej akcji i wybiera największą. `spec` mówi mu, jaki rodzaj akcji ma środowisko.
+      en: |
+        The value of an action, written as Q, is the predicted sum of future rewards after taking that action. `QValueActor`
+        asks a network for the value of every action and picks the largest. `spec` tells it what kind of actions the
+        environment has.
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      T = RbTorchAI
+      T.manual_seed(0)
+
+      env = RL::Envs::CartPoleEnv.new(batch_size: [1000], seed: 0)
+      network = RL::Modules::MLP.new(in_features: 4, out_features: 2, num_cells: [64])
+      actor = RL::Modules::QValueActor.new(network, spec: env.action_spec)
+      state = actor.call(env.reset)
+      p state[:action_value].sizes
+      p T.equal(state[:action], state[:action_value].argmax(-1))
+      p T.equal(state[:chosen_action_value].squeeze(-1), state[:action_value].amax([-1]))
+    output: |
+      [1000, 2]
+      true
+      true
+  - title: { pl: "Epsilon: odrobina przypadku", en: "Epsilon: a pinch of chance" }
+    text:
+      pl: |
+        Polityka, która zawsze wybiera największą wartość, nie sprawdzi, czy inne nie są lepsze. `EGreedyModule`
+        z prawdopodobieństwem epsilon podmienia akcję na losową. Tu epsilon to 0,5, a losowa akcja w połowie przypadków jest
+        taka sama jak wybrana, więc zmienia się około jednej czwartej akcji.
+      en: |
+        A policy that always picks the largest value never checks whether others are better. `EGreedyModule` replaces the
+        action with a random one with probability epsilon. Here epsilon is 0.5, and a random action is the same as the chosen
+        one half of the time, so about a quarter of the actions change.
+    code: |
+      explore = RL::Modules::EGreedyModule.new(spec: env.action_spec, eps_init: 0.5, eps_end: 0.05,
+                                               annealing_num_steps: 10_000)
+      greedy = state[:action].clone
+      tried = explore.call(state.clone)[:action]
+      changed = tried.ne(greedy).to(:float32).mean.item
+      p changed.between?(0.2, 0.3)
+    output: |
+      true
+  - title: { pl: Epsilon maleje, en: Epsilon goes down }
+    text:
+      pl: |
+        Zaczynamy od częstego próbowania, a z czasem coraz bardziej ufamy sieci. Po każdej partii danych wywołujemy `step`
+        z liczbą zebranych kroków.
+      en: |
+        We begin by trying things often and trust the network more and more over time. After each batch of data we call `step`
+        with the number of steps collected.
+    code: |
+      [0, 5000, 5000, 5000].each do |steps|
+        explore.step(steps)
+        puts explore.eps.round(3)
+      end
+    output: |
+      0.5
+      0.275
+      0.05
+      0.05
+  - title: { pl: Równanie Bellmana, en: The Bellman equation }
+    text:
+      pl: |
+        Skąd wziąć prawdziwe wartości Q? Dobra ocena akcji to nagroda plus najlepsza wartość następnego stanu, pomnożona przez
+        gamma, czyli wagę przyszłości. Jeśli gra się skończyła, przyszłości nie ma. DQN uczy sieć właśnie takiego celu.
+      en: |
+        Where do we get the true Q values? A good estimate for an action is the reward plus the best value of the next state,
+        multiplied by gamma, the weight of the future. If the game is over, there is no future. DQN trains a network towards
+        exactly this target.
+    code: |
+      gamma = 0.9
+      reward = T.tensor([1.0, 1.0])
+      next_best = T.tensor([10.0, 10.0])
+      terminated = T.tensor([false, true])
+      target = reward + (next_best * gamma * (~terminated))
+      puts target
+    output: |2
+       10
+        1
+      [ CPUFloatType{2} ]
+exercise:
+  text:
+    pl: |
+      Użyj polityki zachłannej z eksploracją w `rollout`: połącz `actor` i `explore` przez `TensorDictSequential`, zbierz
+      20 kroków z `break_when_any_done: false` i wypisz kształt wpisu `:action_value`.
+    en: |
+      Use the greedy policy with exploration in a `rollout`: join `actor` and `explore` with `TensorDictSequential`, collect
+      20 steps with `break_when_any_done: false` and print the shape of the `:action_value` entry.
+  code: |
+    policy = RL::Modules::TensorDictSequential.new(actor, explore)
+    p env.rollout(20, policy: policy, break_when_any_done: false)[:action_value].sizes
+  output: |
+    [1000, 20, 2]

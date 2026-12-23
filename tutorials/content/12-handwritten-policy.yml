@@ -1,0 +1,99 @@
+id: handwritten-policy
+level: basic
+title: { pl: Polityka bez uczenia, en: A policy without learning }
+summary:
+  pl: Napisz własną regułę dla CartPole, oceń ją i pobij losowe akcje.
+  en: Write your own rule for CartPole, measure it and beat random actions.
+steps:
+  - title: { pl: Punkt odniesienia, en: The reference point }
+    text:
+      pl: |
+        Zanim zaczniesz uczyć sieć, sprawdź, jak radzą sobie proste metody. `Evaluator` gra po jednej grze w każdym elemencie
+        wsadu i zwraca średnią sumę nagród. Zaczynamy od losowych akcji, czyli `RandomPolicy`.
+      en: |
+        Before you train a network, check how simple methods do. `Evaluator` plays one game in each batch element and returns
+        the average sum of rewards. We start with random actions, that is, `RandomPolicy`.
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      T = RbTorchAI
+      T.manual_seed(0)
+
+      def score(policy)
+        env = RL::Envs::CartPoleEnv.new(batch_size: [32], seed: 1)
+        RL::Trainers::Evaluator.new(env, policy, interval: 1, max_steps: 500).evaluate.round
+      end
+
+      random = RL::Modules::RandomPolicy.new(RL::Envs::CartPoleEnv.new(batch_size: [32]).action_spec)
+      p score(random)
+    output: |
+      19
+  - title: { pl: Podjedź pod drążek, en: Drive under the pole }
+    text:
+      pl: |
+        Najprostszy pomysł: jedź w tę stronę, w którą pochyla się drążek. Polityką może być każdy obiekt z metodą `call`,
+        która przyjmuje słownik i zapisuje w nim akcję, więc wystarczy lambda. Kąt to trzecia liczba obserwacji.
+      en: |
+        The simplest idea: drive in the direction the pole is leaning. A policy can be any object with a `call` method that
+        takes a dictionary and stores an action in it, so a lambda is enough. The angle is the third number of the
+        observation.
+    code: |
+      follow_angle = lambda do |state|
+        angle = state[:observation].select(-1, 2)
+        state.set(:action, angle.gt(0).to(:int64))
+      end
+      p score(follow_angle)
+    output: |
+      43
+  - title: { pl: Uwzględnij prędkość, en: Take speed into account }
+    text:
+      pl: |
+        Reguła reaguje za późno i drążek coraz mocniej się kołysze. Lepiej patrzeć, dokąd zmierza: do kąta dodajemy prędkość
+        kątową (czwarta liczba).
+      en: |
+        The rule reacts too late and the pole swings more and more. It is better to look at where the pole is heading:
+        we add the angular speed (the fourth number) to the angle.
+    code: |
+      predict_angle = lambda do |state|
+        _, _, angle, spin = state[:observation].unbind(-1)
+        state.set(:action, (angle + spin).gt(0).to(:int64))
+      end
+      result = score(predict_angle)
+      puts "score ≈ #{result}"
+      p result > 150
+    output: |
+      score ≈ 471
+      true
+  - title: { pl: Pełny wynik, en: The full score }
+    text:
+      pl: |
+        Teraz drążek stoi, ale wózek powoli odjeżdża poza tor i to kończy grę. Wystarczy dodać niewielki wpływ położenia
+        i prędkości wózka. Taka reguła zdobywa komplet 500 punktów.
+      en: |
+        Now the pole stays up, but the cart slowly drifts off the track and that ends the game. Adding a small influence of
+        the cart position and speed is enough. This rule gets the full 500 points.
+    code: |
+      stay_centered = lambda do |state|
+        weights = T.tensor([0.1, 0.2, 1.0, 1.0])
+        state.set(:action, state[:observation].matmul(weights).gt(0).to(:int64))
+      end
+      p score(stay_centered)
+    output: |
+      500
+exercise:
+  text:
+    pl: |
+      Ręczna reguła to tak naprawdę sieć z czterema wagami. Sprawdź, co się stanie, gdy odwrócisz znak wszystkich wag:
+      czy wynik jest gorszy niż przy losowych akcjach?
+    en: |
+      The handwritten rule is really a network with four weights. Check what happens when you flip the sign of all the
+      weights: is the score worse than with random actions?
+  code: |
+    reversed = lambda do |state|
+      stay_centered.call(state)
+      state.set(:action, 1 - state[:action])
+    end
+    p score(reversed) < score(random)
+  output: |
+    true

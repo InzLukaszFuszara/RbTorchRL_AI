@@ -1,0 +1,167 @@
+id: custom-transform
+level: intermediate
+seconds: 20
+title: { pl: Własna transformacja i nagroda, en: Your own transform and reward }
+summary:
+  pl: Zmień to, co agent widzi i za co jest nagradzany, i zobacz, jak zmienia się jego zachowanie.
+  en: Change what the agent sees and what it is rewarded for, and see how its behaviour changes.
+steps:
+  - title: { pl: Zmiana jednego wpisu, en: Changing one entry }
+    text:
+      pl: |
+        Prosta transformacja ma metodę `apply_transform`, która przekształca tensor. Wpisy podaje `in_keys`. Gdy zmienia się
+        kształt albo zakres, trzeba też opisać wynik w `transform_spec`. Ta zostawia z obserwacji CartPole tylko kąt drążka
+        i jego prędkość.
+      en: |
+        A simple transform has an `apply_transform` method that converts a tensor. `in_keys` lists the entries. When the shape
+        or range changes, you also have to describe the result in `transform_spec`. This one keeps only the pole angle and its
+        speed from the CartPole observation.
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      T = RbTorchAI
+      T.manual_seed(0)
+
+      class PoleOnly < RL::Envs::Transform
+        def initialize
+          super(in_keys: [:observation], out_keys: [:pole])
+        end
+
+        private
+
+        def apply_transform(tensor) = tensor.narrow(-1, 2, 2)
+        def transform_spec(spec) = unbounded_like(spec, shape: spec.shape[0...-1] + [2])
+      end
+
+      env = RL::Envs::TransformedEnv.new(RL::Envs::CartPoleEnv.new(batch_size: [2], seed: 0), PoleOnly.new)
+      p env.reset[:pole].sizes
+      p RL::Envs.check_env_specs(env)
+    output: |
+      [2, 2]
+      true
+  - title: { pl: Transformacja z pamięcią, en: A transform with memory }
+    text:
+      pl: |
+        Gdy wynik zależy od poprzednich kroków, nadpisz `reset` i `step`. `dict` to stan przed ruchem, a `following` po nim.
+        Pamięć trzymamy we wpisie słownika, więc każda gra ma własną. Ta transformacja liczy, ile razy agent zmienił kierunek.
+      en: |
+        When the result depends on earlier steps, override `reset` and `step`. `dict` is the state before the move and
+        `following` the state after it. We keep the memory in a dictionary entry, so each game has its own. This transform
+        counts how many times the agent changed direction.
+    code: |
+      class TurnCounter < RL::Envs::Transform
+        def call(dict) = dict
+
+        def reset(_dict, fresh)
+          empty = T.zeros(parent.batch_size + [1], dtype: :int64)
+          fresh.set(:turns, empty).set(:last_action, empty.squeeze(-1) - 1)
+        end
+
+        def step(dict, following)
+          last = dict[:last_action]
+          turned = dict[:action].ne(last) & last.ge(0)
+          following.set(:turns, dict[:turns] + turned.unsqueeze(-1)).set(:last_action, dict[:action])
+        end
+
+        def transform_observation_spec(spec)
+          spec[:turns] = RL::Data::Bounded.new(low: 0, high: 2**40, shape: parent.batch_size + [1], dtype: :int64)
+          spec[:last_action] = RL::Data::Bounded.new(low: -1, high: 1, shape: parent.batch_size, dtype: :int64)
+          spec
+        end
+      end
+
+      env.append_transform(TurnCounter.new)
+      p RL::Envs.check_env_specs(env)
+      flip = ->(state) { state.set(:action, (state[:last_action] + 1) % 2) }
+      p env.rollout(6, policy: flip)[:next, :turns][0][-1].item
+    output: |
+      true
+      5
+  - title: { pl: Inna nagroda, en: A different reward }
+    text:
+      pl: |
+        CartPole nagradza każdy krok tak samo, więc agentowi wszystko jedno, gdzie stoi wózek. Dodajmy karę za oddalenie od
+        środka toru. Transformacja nagrody korzysta z obserwacji po ruchu, dlatego nadpisujemy `step`.
+      en: |
+        CartPole rewards every step equally, so the agent does not care where the cart is. Let us add a penalty for moving away
+        from the center of the track. The reward transform uses the observation after the move, so we override `step`.
+    code: |
+      class StayInCenter < RL::Envs::Transform
+        def call(dict) = dict
+        def reset(_dict, fresh) = fresh
+
+        def step(_dict, following)
+          distance = following[:state].narrow(-1, 0, 1).abs
+          following.set(:reward, following[:reward] - distance)
+        end
+      end
+
+      def make_env(seed, *transforms)
+        RL::Envs::TransformedEnv.new(RL::Envs::CartPoleEnv.new(batch_size: [16], seed: seed),
+                                     RL::Envs::StepCounter.new(max_steps: 200), *transforms)
+      end
+
+      p make_env(0, StayInCenter.new).rand_step[:next, :reward].max.item < 1.0
+    output: |
+      true
+  - title: { pl: Porównaj agentów, en: Compare the agents }
+    text:
+      pl: |
+        Uczymy PPO dwa razy: ze zwykłą nagrodą i z karą. Oba agenty mierzymy w tym samym środowisku bez kary: jak daleko od
+        środka jest średnio wózek. Zmiana nagrody to najsilniejsze narzędzie wpływania na zachowanie agenta.
+      en: |
+        We train PPO twice: with the ordinary reward and with the penalty. We measure both agents in the same environment
+        without the penalty: how far from the center the cart is on average. Changing the reward is the strongest tool for
+        influencing how an agent behaves.
+    code: |
+      M = RL::Modules
+
+      def train_agent(env)
+        T.manual_seed(0)
+        logits, value = [2, 1].map { |size| M::MLP.new(in_features: 4, out_features: size, num_cells: [64, 64]) }
+        actor = M::ProbabilisticActor.new(
+          M::TensorDictModule.new(logits, in_keys: [:observation], out_keys: [:logits]),
+          in_keys: [:logits], distribution_class: M::Distributions::Categorical, return_log_prob: true
+        )
+        RL::Trainers::PPOTrainer.from_env(env, actor: actor, critic: M::ValueOperator.new(value), total_frames: 40_960,
+                                               frames_per_batch: 2048, num_epochs: 8, learning_rate: 1e-3).train
+        actor
+      end
+
+      def distance(actor)
+        data = T::NoGradGuard.new do
+          M.with_exploration_type(:deterministic) do
+            make_env(1).rollout(200, policy: actor, break_when_any_done: false)
+          end
+        end
+        data[:observation].select(-1, 0).abs.mean.item
+      end
+
+      usual = distance(train_agent(make_env(0)))
+      centered = distance(train_agent(make_env(0, StayInCenter.new)))
+      puts "usual ≈ #{usual.round(2)}, centered ≈ #{centered.round(2)}"
+      p centered < usual
+    output: |
+      usual ≈ 0.17, centered ≈ 0.04
+      true
+exercise:
+  text:
+    pl: |
+      Napisz transformację `DoubleReward`, która podwaja nagrodę (`in_keys: [:reward]`), i sprawdź na CartPole, że pierwszy
+      krok daje 2.
+    en: |
+      Write a `DoubleReward` transform that doubles the reward (`in_keys: [:reward]`) and check on CartPole that the first step
+      gives 2.
+  code: |
+    class DoubleReward < RL::Envs::Transform
+      def initialize = super(in_keys: [:reward])
+
+      private
+
+      def apply_transform(tensor) = tensor * 2
+    end
+
+    p RL::Envs::TransformedEnv.new(RL::Envs::CartPoleEnv.new, DoubleReward.new).rand_step[:next, :reward].item
+  output: |
+    2.0

@@ -1,5 +1,10 @@
 # Zmiany
 
+## Niewydane
+
+- [35 tutoriali po polsku i po angielsku](https://inzlukaszfuszara.github.io/RbTorchRL_AI/): 20 podstawowych,
+  10 średnio zaawansowanych i 5 eksperckich. Scenariusze Cucumber wykonują każdy z nich tak jak czytelnik.
+
 ## 1.0.0
 
 Wydana 2026-12-23, pierwsza wersja na rubygems.org. Kod działa tak samo jak w 0.12.0.

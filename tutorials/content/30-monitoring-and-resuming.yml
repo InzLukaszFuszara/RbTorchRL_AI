@@ -1,0 +1,133 @@
+id: monitoring-and-resuming
+level: intermediate
+seconds: 15
+title: { pl: Śledzenie i wznawianie uczenia, en: Monitoring and resuming training }
+summary:
+  pl: Zapisuj miary, kopie i film z gry, a po przerwaniu programu ucz się dalej od tego samego miejsca.
+  en: Save measurements, checkpoints and a video of the game, and continue training from the same place after an interruption.
+steps:
+  - title: { pl: Funkcja budująca trenera, en: A function that builds the trainer }
+    text:
+      pl: |
+        Do wznowienia uczenia trzeba zbudować trenera dokładnie tak samo jak wcześniej, dlatego robi to jedna funkcja.
+        `CSVLogger` zapisuje miary do plików. `Evaluator` co 4096 kroków sprawdza politykę w osobnym środowisku,
+        a `Checkpointer` zapisuje kopię całego uczenia. Wszystko trafia do katalogu `run`, który program na początku usuwa.
+      en: |
+        To resume training you have to build the trainer exactly as before, so a single function does it. `CSVLogger` writes
+        measurements to files. `Evaluator` checks the policy in a separate environment every 4096 steps, and `Checkpointer`
+        saves a copy of the whole training state. Everything goes to the `run` directory, which the program deletes at the start.
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      T = RbTorchAI
+      M = RL::Modules
+      FileUtils.rm_rf('run')
+
+      def make_env(count, seed, *transforms)
+        RL::Envs::TransformedEnv.new(RL::Envs::CartPoleEnv.new(batch_size: [count], seed: seed),
+                                     RL::Envs::StepCounter.new(max_steps: 200), *transforms)
+      end
+
+      def build_trainer(total_frames)
+        T.manual_seed(0)
+        logits, value = [2, 1].map { |size| M::MLP.new(in_features: 4, out_features: size, num_cells: [64, 64]) }
+        actor = M::ProbabilisticActor.new(
+          M::TensorDictModule.new(logits, in_keys: [:observation], out_keys: [:logits]),
+          in_keys: [:logits], distribution_class: M::Distributions::Categorical, return_log_prob: true
+        )
+        logger = RL::Record::CSVLogger.new('metrics', log_dir: 'run')
+        trainer = RL::Trainers::PPOTrainer.from_env(make_env(16, 0), actor: actor, critic: M::ValueOperator.new(value),
+                                                                     total_frames: total_frames, learning_rate: 1e-3,
+                                                                     frames_per_batch: 2048, num_epochs: 8, logger: logger)
+        trainer.attach(RL::Trainers::Evaluator.new(make_env(16, 1), actor, interval: 4096, max_steps: 200))
+        trainer.attach(RL::Trainers::Checkpointer.new('run/checkpoints', interval: 4096, keep: 2))
+      end
+
+      p build_trainer(8192).class
+    output: |
+      RbTorchRLAI::Trainers::PPOTrainer
+  - title: { pl: Pierwsza część uczenia, en: The first part of training }
+    text:
+      pl: |
+        Uczymy przez 8192 kroki i udajemy, że program został przerwany. Na dysku zostają dwie najnowsze kopie. Katalog kopii
+        ma w nazwie liczbę kroków.
+      en: |
+        We train for 8192 steps and pretend that the program was interrupted. The two newest checkpoints remain on disk. The
+        name of a checkpoint directory contains the number of steps.
+    code: |
+      build_trainer(8192).train
+      p RL::Trainers::Checkpointer.all('run/checkpoints')
+    output: |
+      ["run/checkpoints/step_4096", "run/checkpoints/step_8192"]
+  - title: { pl: Wznowienie, en: Resuming }
+    text:
+      pl: |
+        Nowy trener wczytuje najnowszą kopię i uczy dalej od kroku 8192. Kopia zawiera wagi, stan optymalizatora, bieżące gry
+        i generatory liczb losowych. Dlatego wynik jest identyczny jak przy uczeniu bez przerwy.
+      en: |
+        A new trainer loads the newest checkpoint and continues from step 8192. A checkpoint contains the weights, the
+        optimizer state, the current games and the random number generators. That is why the result is identical to training
+        without a break.
+    code: |
+      resumed = build_trainer(32_768)
+      resumed.load(RL::Trainers::Checkpointer.latest('run/checkpoints'))
+      p resumed.collector.frames
+      resumed.train
+      p resumed.collector.frames
+      score = resumed.metrics[:evaluation_reward]
+      puts "score ≈ #{score.round}"
+      p score > 150
+    output: |
+      8192
+      32768
+      score ≈ 200
+      true
+  - title: { pl: Odczytaj miary, en: Read the measurements }
+    text:
+      pl: |
+        Każda miara jest w osobnym pliku CSV z kolumnami `step` i `value`, więc otworzysz ją w arkuszu kalkulacyjnym. Jeśli
+        wolisz TensorBoard, zamień `CSVLogger` na `TensorboardLogger`.
+      en: |
+        Each measurement is in a separate CSV file with the columns `step` and `value`, so you can open it in a spreadsheet. If
+        you prefer TensorBoard, replace `CSVLogger` with `TensorboardLogger`.
+    code: |
+      rows = CSV.read('run/metrics/scalars/evaluation_reward.csv', headers: true)
+      p rows.map { |row| Integer(row['step']) }
+      p File.exist?('run/metrics/scalars/loss_critic.csv')
+    output: |
+      [4096, 8192, 12288, 16384, 20480, 24576, 28672, 32768]
+      true
+  - title: { pl: Nagraj film, en: Record a video }
+    text:
+      pl: |
+        `PixelRenderTransform` rysuje grę, a `VideoRecorder` zbiera klatki. `dump` zapisuje animowany plik PNG: otwórz go
+        w przeglądarce, żeby zobaczyć, jak gra Twój agent.
+      en: |
+        `PixelRenderTransform` draws the game and `VideoRecorder` collects the frames. `dump` writes an animated PNG file: open
+        it in a browser to see how your agent plays.
+    code: |
+      recorder = RL::Record::VideoRecorder.new(resumed.logger, 'game', skip: 4, fps: 12)
+      studio = make_env(1, 2, RL::Envs::PixelRenderTransform.new, recorder)
+      M.with_exploration_type(:deterministic) { studio.rollout(200, policy: resumed.loss.actor_network) }
+      recorder.dump(step: 0)
+      p Dir['run/metrics/videos/*']
+    output: |
+      ["run/metrics/videos/game_0.png"]
+exercise:
+  text:
+    pl: |
+      `EarlyStopping` kończy uczenie, gdy wynik przestaje rosnąć. Zbuduj trenera na 32768 kroków, dołącz do niego
+      `EarlyStopping.new(patience: 4096, min_delta: 1000)` i ucz. Wymagana poprawa o 1000 jest niemożliwa, więc uczenie skończy
+      się wcześnie. Wypisz liczbę kroków.
+    en: |
+      `EarlyStopping` ends training when the score stops growing. Build a trainer for 32768 steps, attach
+      `EarlyStopping.new(patience: 4096, min_delta: 1000)` to it and train. The required improvement of 1000 is impossible, so
+      training will end early. Print the number of steps.
+  code: |
+    impatient = build_trainer(32_768)
+    impatient.attach(RL::Trainers::EarlyStopping.new(patience: 4096, min_delta: 1000))
+    impatient.train
+    p impatient.collector.frames
+  output: |
+    8192

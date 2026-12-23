@@ -1,0 +1,102 @@
+id: stochastic-policy
+level: basic
+title: { pl: Polityka, która losuje, en: A policy that draws at random }
+summary:
+  pl: Zamień oceny akcji na prawdopodobieństwa i rozdziel próbowanie od gry na serio.
+  en: Turn action scores into probabilities and separate trying things out from playing for real.
+steps:
+  - title: { pl: Rozkład akcji, en: A distribution over actions }
+    text:
+      pl: |
+        Agent, który zawsze robi to samo, nie odkryje lepszego ruchu. Dlatego sieć podaje oceny (*logits*), a akcję losujemy:
+        im wyższa ocena, tym częściej. Tu akcja 1 ma ocenę wyższą o ln 3, więc wypada trzy razy częściej.
+      en: |
+        An agent that always does the same thing will never discover a better move. So the network gives scores (*logits*) and
+        we draw the action: the higher the score, the more often it is chosen. Here action 1 has a score higher by ln 3, so it
+        comes up three times as often.
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      T = RbTorchAI
+      Categorical = RL::Modules::Distributions::Categorical
+      T.manual_seed(0)
+
+      distribution = Categorical.new(logits: T.tensor([0.0, Math.log(3)]))
+      p distribution.log_prob(T.tensor(1)).exp.item.round(2)
+      draws = distribution.sample([10_000])
+      puts "share of action 1 ≈ #{draws.to(:float32).mean.item.round(2)}"
+      p distribution.mode.item
+    output: |
+      0.75
+      share of action 1 ≈ 0.75
+      1
+  - title: { pl: Aktor probabilistyczny, en: A probabilistic actor }
+    text:
+      pl: |
+        `ProbabilisticActor` łączy sieć z rozkładem: czyta wpis `:logits`, losuje akcję i zapisuje ją w słowniku.
+        Z `return_log_prob: true` zapisuje też logarytm jej prawdopodobieństwa, którego wymagają metody takie jak PPO.
+      en: |
+        `ProbabilisticActor` combines a network with a distribution: it reads the `:logits` entry, draws an action and stores
+        it in the dictionary. With `return_log_prob: true` it also stores the logarithm of its probability, which methods such
+        as PPO need.
+    code: |
+      env = RL::Envs::CartPoleEnv.new(batch_size: [4], seed: 0)
+      logits = RL::Modules::TensorDictModule.new(RL::Modules::MLP.new(in_features: 4, out_features: 2, num_cells: [64]),
+                                                 in_keys: [:observation], out_keys: [:logits])
+      actor = RL::Modules::ProbabilisticActor.new(logits, in_keys: [:logits], distribution_class: Categorical,
+                                                          return_log_prob: true)
+      state = actor.call(env.reset)
+      p state[:action].sizes
+      p state[:action_log_prob].sizes
+      p state[:action_log_prob].max.item.negative?
+    output: |
+      [4]
+      [4]
+      true
+  - title: { pl: Próbowanie i gra na serio, en: Trying out and playing for real }
+    text:
+      pl: |
+        Podczas uczenia chcemy losować, a przy ocenie grać najlepiej, jak się da. Wewnątrz bloku
+        `with_exploration_type(:deterministic)` aktor wybiera zawsze akcję o najwyższej ocenie.
+      en: |
+        During training we want to draw at random, but during evaluation to play as well as possible. Inside the
+        `with_exploration_type(:deterministic)` block the actor always chooses the action with the highest score.
+    code: |
+      same = env.reset
+      best = same[:observation].then { |observation| logits.network.forward(observation).argmax(-1) }
+      chosen = RL::Modules.with_exploration_type(:deterministic) { actor.call(same)[:action] }
+      p T.equal(chosen, best)
+    output: |
+      true
+  - title: { pl: Jak bardzo polityka się waha, en: How undecided the policy is }
+    text:
+      pl: |
+        Entropia mierzy losowość. Dla dwóch równie prawdopodobnych akcji wynosi ln 2 ≈ 0,69, a dla pewnego wyboru 0.
+        Nieuczona sieć jest blisko maksimum. W trakcie uczenia entropia zwykle maleje.
+      en: |
+        Entropy measures randomness. For two equally likely actions it is ln 2 ≈ 0.69, and for a certain choice 0.
+        An untrained network is close to the maximum. Entropy usually falls during training.
+    code: |
+      p Categorical.new(logits: T.tensor([0.0, 0.0])).entropy.item.round(2)
+      p Categorical.new(logits: T.tensor([0.0, 20.0])).entropy.item.round(2)
+      p actor.dist(env.reset).entropy.mean.item > 0.6
+    output: |
+      0.69
+      0.0
+      true
+exercise:
+  text:
+    pl: |
+      Utwórz rozkład trzech akcji z prawdopodobieństwami 0,2, 0,3 i 0,5 (argument `probs`). Wypisz najbardziej
+      prawdopodobną akcję i prawdopodobieństwo akcji 0.
+    en: |
+      Create a distribution over three actions with probabilities 0.2, 0.3 and 0.5 (the `probs` argument). Print the most
+      likely action and the probability of action 0.
+  code: |
+    three = Categorical.new(probs: T.tensor([0.2, 0.3, 0.5]))
+    p three.mode.item
+    p three.log_prob(T.tensor(0)).exp.item.round(2)
+  output: |
+    2
+    0.2

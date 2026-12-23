@@ -1,0 +1,145 @@
+id: dreamer
+level: expert
+seconds: 50
+title: { pl: "Dreamer: nauka we śnie", en: "Dreamer: learning in a dream" }
+summary:
+  pl: Wytrenuj Dreamer V3, który uczy się głównie na własnych wyobrażeniach, i zajrzyj do jego snu.
+  en: Train Dreamer V3, which learns mostly from its own imagination, and look inside its dream.
+steps:
+  - title: { pl: Mała gra portowa, en: A small harbour game }
+    text:
+      pl: |
+        Statek i dok leżą na odcinku od -1 do 1. Akcje to: płyń w lewo, stój, płyń w prawo. Nagroda jest tym większa, im bliżej
+        doku jest statek, a najwyższa wynosi 1. Gra trwa 16 kroków. Obserwacja to położenia statku i doku.
+      en: |
+        A ship and a dock lie on a line from -1 to 1. The actions are: sail left, stay, sail right. The closer the ship is to
+        the dock, the higher the reward, up to 1. A game lasts 16 steps. The observation is the positions of the ship and the
+        dock.
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      T = RbTorchAI
+      M = RL::Modules
+      T.manual_seed(0)
+
+      class HarbourEnv < RL::Envs::EnvBase
+        def initialize(batch_size: [], seed: nil)
+          super
+          view = RL::Data::Bounded.new(low: -1.0, high: 1.0, shape: self.batch_size + [2])
+          self.observation_spec = RL::Data::Composite.new({ observation: view }, shape: self.batch_size)
+          self.action_spec = RL::Data::Categorical.new(3, shape: self.batch_size)
+        end
+
+        def reset_env(_dict)
+          RL::TensorDict.new({ observation: (uniform_numbers(batch_size + [2]) * 2) - 1 }, batch_size)
+        end
+
+        def step_env(dict)
+          ship, dock = dict[:observation].unbind(-1)
+          ship = (ship + ((dict[:action] - 1) * 0.25)).clamp(-1, 1)
+          reward = (1 - ((ship - dock).abs * 2)).clamp_min(-1)
+          RL::TensorDict.new({ observation: T.stack([ship, dock], -1), reward: reward.unsqueeze(-1),
+                               terminated: T.zeros(batch_size + [1], dtype: :bool) }, batch_size)
+        end
+      end
+
+      def make_env(count, seed)
+        RL::Envs::TransformedEnv.new(HarbourEnv.new(batch_size: [count], seed: seed), RL::Envs::StepCounter.new(max_steps: 16))
+      end
+
+      p RL::Envs.check_env_specs(make_env(2, 0))
+    output: |
+      true
+  - title: { pl: Agent, en: The agent }
+    text:
+      pl: |
+        `DreamerV3Agent` buduje wszystkie sieci według specyfikacji środowiska: model świata z pamięcią, politykę i krytyka.
+        Stan modelu to pamięć (`belief`) i zestaw losowych wyborów (`state`): tu osiem wyborów po osiem możliwości.
+        `prepare_env` dodaje do środowiska transformacje, które ten stan przechowują.
+      en: |
+        `DreamerV3Agent` builds all networks from the specs of the environment: a world model with memory, a policy and a
+        critic. The state of the model is a memory (`belief`) and a set of random choices (`state`): here eight choices with
+        eight options each. `prepare_env` adds transforms to the environment that keep this state.
+    code: |
+      env = make_env(16, 0)
+      agent = M::DreamerV3Agent.new(env, hidden_dim: 64, belief_dim: 64, num_categoricals: 8, num_classes: 8,
+                                         num_blocks: 4, num_bins: 63)
+      latent = agent.policy.call(agent.prepare_env(env).reset)
+      p latent[:belief].sizes
+      p latent[:state].sizes
+      p latent[:action].sizes
+    output: |
+      [16, 64]
+      [16, 64]
+      [16, 3]
+  - title: { pl: Uczenie, en: Training }
+    text:
+      pl: |
+        Model świata uczy się na zebranych danych, a polityka i krytyk wyłącznie na trajektoriach, które ten model sobie
+        wyobraża. `replay_ratio: 8` oznacza, że każdy prawdziwy krok jest użyty osiem razy, a wyobrażonych jest jeszcze więcej.
+        Dlatego wystarcza niespełna 3000 kroków gry.
+      en: |
+        The world model learns from the collected data, while the policy and the critic learn only from trajectories that the
+        model imagines. `replay_ratio: 8` means that each real step is used eight times, and there are even more imagined ones.
+        That is why fewer than 3000 game steps are enough.
+    code: |
+      trainer = RL::Trainers::DreamerV3Trainer.from_env(env, agent: agent, total_frames: 2816, frames_per_batch: 256,
+                                                             batch_size: 8, slice_len: 8, replay_ratio: 8,
+                                                             learning_rate: 3e-3, warmup_steps: 50, horizon: 10.0,
+                                                             imagination_horizon: 6, entropy_bonus: 0.003)
+      evaluator = RL::Trainers::Evaluator.new(agent.prepare_env(make_env(100, 1)), agent.policy, interval: 1,
+                                                                                                 max_steps: 16)
+      before = evaluator.evaluate
+      trainer.train
+      after = evaluator.evaluate
+      puts "before ≈ #{before.round(1)}, after ≈ #{after.round(1)} (maximum 16)"
+      p after > 6
+    output: |
+      before ≈ -3.2, after ≈ 9.9 (maximum 16)
+      true
+  - title: { pl: Zajrzyj do snu, en: Look inside the dream }
+    text:
+      pl: |
+        `dream_env` to model świata jako środowisko. Bierzemy stan modelu po pierwszej obserwacji i przez 6 kroków płyniemy
+        w lewo: raz we śnie, bez dalszych obserwacji, a raz w prawdziwej grze. Mały model nie przewiduje nagród dokładnie, ale
+        powinien wiedzieć, gdzie będą wysokie, a gdzie niskie. Mierzy to korelacja: 1 to pełna zgodność, 0 to brak związku.
+      en: |
+        `dream_env` is the world model as an environment. We take the state of the model after the first observation and sail
+        left for 6 steps: once in the dream, with no further observations, and once in the real game. A small model does not
+        predict rewards exactly, but it should know where they will be high and where low. Correlation measures this: 1 is full
+        agreement, 0 is no relation.
+    code: |
+      left = T.zeros([100], dtype: :int64)
+      dreamed, lived = T::NoGradGuard.new do
+        start = agent.prepare_env(make_env(100, 2)).reset
+        latent = agent.policy.call(start.clone).select(:state, :belief)
+        dream = agent.dream_env.with_batch_size([100])
+        real = HarbourEnv.new(batch_size: [100])
+        [dream.rollout(6, policy: ->(state) { state.set(:action, T::Nn::Functional.one_hot(left, 3)) }, tensordict: latent),
+         real.rollout(6, policy: ->(state) { state.set(:action, left) }, tensordict: start.select(:observation))]
+      end
+      x, y = [dreamed, lived].map { |game| game[:next, :reward] - game[:next, :reward].mean }
+      correlation = ((x * y).mean / (x.square.mean * y.square.mean).sqrt).item
+      puts "correlation ≈ #{correlation.round(2)}"
+      p correlation > 0.5
+    output: |
+      correlation ≈ 0.78
+      true
+exercise:
+  text:
+    pl: |
+      Sprawdź, gdzie statek kończy grę. Rozegraj 16 kroków w `agent.prepare_env(make_env(100, 3))` z polityką agenta i trybem
+      `:deterministic`, a potem policz, w ilu grach statek jest na końcu bliżej niż 0,3 od doku. Powinno to być ponad 70 ze 100.
+    en: |
+      Check where the ship ends the game. Play 16 steps in `agent.prepare_env(make_env(100, 3))` with the agent's policy in
+      `:deterministic` mode, and count the games in which the ship ends closer than 0.3 to the dock. It should be more than
+      70 of 100.
+  code: |
+    voyage = T::NoGradGuard.new do
+      M.with_exploration_type(:deterministic) { agent.prepare_env(make_env(100, 3)).rollout(16, policy: agent.policy) }
+    end
+    ship, dock = voyage[:next, :observation].select(1, -1).unbind(-1)
+    p (ship - dock).abs.lt(0.3).to(:int64).sum.item > 70
+  output: |
+    true

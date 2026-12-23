@@ -1,0 +1,98 @@
+id: specs
+level: basic
+title: { pl: Co wolno w tej grze, en: What the game allows }
+summary:
+  pl: Odczytaj ze specyfikacji, jakie obserwacje i akcje ma środowisko.
+  en: Read from the specs what observations and actions an environment has.
+steps:
+  - title: { pl: Akcje do wyboru, en: Actions to choose from }
+    text:
+      pl: |
+        Specyfikacja opisuje kształt, typ i dozwolone wartości tensora. W CartPole akcja jest numerem jednej z dwóch
+        możliwości, więc jej specyfikacja to `Categorical`. `include?` sprawdza, czy wartość jest dozwolona.
+      en: |
+        A spec describes the shape, type and allowed values of a tensor. In CartPole the action is the number of one of two
+        options, so its spec is `Categorical`. `include?` checks whether a value is allowed.
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      T = RbTorchAI
+
+      cart = RL::Envs::CartPoleEnv.new
+      p cart.action_spec
+      p cart.action_spec.n
+      p cart.action_spec.include?(T.tensor(1))
+      p cart.action_spec.include?(T.tensor(2))
+    output: |
+      Categorical(shape=[], dtype=int64, n=2)
+      2
+      true
+      false
+  - title: { pl: Akcje ciągłe, en: Continuous actions }
+    text:
+      pl: |
+        Pendulum to wahadło, które obracamy momentem siły od -2 do 2. Taką akcję opisuje `Bounded`. `project` sprowadza
+        wartość spoza zakresu do najbliższej dozwolonej.
+      en: |
+        Pendulum is a pendulum that we turn with a torque from -2 to 2. `Bounded` describes such an action. `project` brings
+        a value from outside the range to the nearest allowed one.
+    code: |
+      pendulum = RL::Envs::PendulumEnv.new
+      torque = pendulum.action_spec
+      p torque.shape
+      p [torque.low.item, torque.high.item]
+      p torque.project(T.tensor([5.0])).item
+    output: |
+      [1]
+      [-2.0, 2.0]
+      2.0
+  - title: { pl: Opis obserwacji, en: Description of observations }
+    text:
+      pl: |
+        Obserwacje opisuje `Composite`, czyli zbiór specyfikacji pod nazwami. Wahadło podaje kosinus i sinus kąta oraz
+        prędkość we wpisie `:observation`, a sam kąt i prędkość we wpisach `:th` i `:thdot`.
+      en: |
+        Observations are described by `Composite`, a set of specs under names. The pendulum gives the cosine and sine of the
+        angle and the speed in the `:observation` entry, and the plain angle and speed in the `:th` and `:thdot` entries.
+    code: |
+      p pendulum.observation_spec.keys
+      p pendulum.observation_spec[:observation].shape
+      puts pendulum.observation_spec[:observation].high
+    output: |
+      [:th, :thdot, :observation]
+      [3]
+       1
+       1
+       8
+      [ CPUFloatType{3} ]
+  - title: { pl: Losowe wartości, en: Random values }
+    text:
+      pl: |
+        Każda specyfikacja potrafi losować. Argument `rand` dodaje wymiary, więc jednym wywołaniem dostajesz sto akcji.
+        `check_env_specs` rozgrywa krótką grę i sprawdza, czy środowisko trzyma się swoich specyfikacji.
+      en: |
+        Every spec can draw random values. The argument of `rand` adds dimensions, so one call gives you a hundred actions.
+        `check_env_specs` plays a short game and checks that the environment keeps to its own specs.
+    code: |
+      actions = torque.rand([100])
+      p actions.sizes
+      p torque.include?(actions)
+      p RL::Envs.check_env_specs(pendulum)
+    output: |
+      [100, 1]
+      true
+      true
+exercise:
+  text:
+    pl: |
+      Utwórz specyfikację `RL::Data::Bounded` dla temperatury od 10 do 30 stopni o kształcie `[1]`. Sprowadź do niej
+      wartość -5 i wypisz wynik.
+    en: |
+      Create an `RL::Data::Bounded` spec for a temperature from 10 to 30 degrees with the shape `[1]`. Project the value -5
+      onto it and print the result.
+  code: |
+    temperature = RL::Data::Bounded.new(low: 10.0, high: 30.0, shape: [1])
+    p temperature.project(T.tensor([-5.0])).item
+  output: |
+    10.0

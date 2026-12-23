@@ -1,0 +1,92 @@
+id: ready-made-trainer
+level: basic
+seconds: 20
+title: { pl: Gotowy trener i zapis sieci, en: A ready-made trainer and saving the network }
+summary:
+  pl: Wytrenuj DQN kilkoma liniami kodu, zapisz wagi i wczytaj je w nowej sieci.
+  en: Train DQN with a few lines of code, save the weights and load them into a new network.
+steps:
+  - title: { pl: Przygotuj środowiska, en: Prepare the environments }
+    text:
+      pl: |
+        Pętli uczenia nie trzeba za każdym razem pisać. Trener potrzebuje tylko środowiska i sieci. Drugie środowisko, z innym
+        ziarnem, posłuży do oceny.
+      en: |
+        You do not have to write the training loop every time. A trainer only needs an environment and a network. A second
+        environment, with a different seed, will be used for evaluation.
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      T = RbTorchAI
+      T.manual_seed(0)
+
+      env, test_env = [4, 16].map.with_index do |count, seed|
+        RL::Envs::TransformedEnv.new(RL::Envs::CartPoleEnv.new(batch_size: [count], seed: seed),
+                                     RL::Envs::StepCounter.new(max_steps: 200))
+      end
+      make_network = -> { RL::Modules::MLP.new(in_features: 4, out_features: 2, num_cells: [64, 64], activation: :relu) }
+      p make_network.call.forward(env.reset[:observation]).sizes
+    output: |
+      [4, 2]
+  - title: { pl: Zbuduj trenera, en: Build the trainer }
+    text:
+      pl: |
+        `DQNTrainer.from_env` tworzy z sieci politykę z eksploracją, stratę, bufor, optymalizator i kolektor. Podajemy liczbę
+        kroków gry i kilka ustawień. `trainer.actor` to polityka bez eksploracji.
+      en: |
+        `DQNTrainer.from_env` creates a policy with exploration, a loss, a buffer, an optimizer and a collector from your
+        network. We give the number of game steps and a few settings. `trainer.actor` is the policy without exploration.
+    code: |
+      trainer = RL::Trainers::DQNTrainer.from_env(env, network: make_network.call, total_frames: 16_000,
+                                                       learning_rate: 1e-3, gamma: 0.98, n_steps: 3)
+      p trainer.class
+      p trainer.actor.class
+    output: |
+      RbTorchRLAI::Trainers::DQNTrainer
+      RbTorchRLAI::Modules::QValueActor
+  - title: { pl: Trenuj i oceń, en: Train and evaluate }
+    text:
+      pl: |
+        `train` wykonuje całe uczenie. Potem `Evaluator` rozgrywa 16 nowych gier. Losowe akcje dają około 20 punktów.
+      en: |
+        `train` runs the whole training. Then `Evaluator` plays 16 new games. Random actions give about 20 points.
+    code: |
+      trainer.train
+      score = RL::Trainers::Evaluator.new(test_env, trainer.actor, interval: 1, max_steps: 200).evaluate
+      p trainer.collector.frames
+      puts "score ≈ #{score.round}"
+      p score > 100
+    output: |
+      16000
+      score ≈ 163
+      true
+  - title: { pl: Zapisz i wczytaj, en: Save and load }
+    text:
+      pl: |
+        `state_dict` zwraca wagi jako `TensorDict`, który zapisujemy do pliku. W innym programie budujemy taką samą sieć
+        i wczytujemy wagi. Obie polityki wybierają te same akcje.
+      en: |
+        `state_dict` returns the weights as a `TensorDict`, which we save to a file. In another program we build the same
+        network and load the weights. Both policies choose the same actions.
+    code: |
+      trainer.actor.state_dict.save('cartpole.pt')
+
+      restored = RL::Modules::QValueActor.new(make_network.call, spec: env.action_spec)
+      restored.load_state_dict(RL::TensorDict.load('cartpole.pt'))
+      state = test_env.reset
+      p T.equal(restored.call(state.clone)[:action], trainer.actor.call(state.clone)[:action])
+    output: |
+      true
+exercise:
+  text:
+    pl: |
+      Rozegraj jedną grę wczytaną polityką `restored` w nowym środowisku `CartPoleEnv.new(seed: 7)` bez limitu kroków, ale
+      najwyżej 500. Sprawdź, czy trwała dłużej niż 100 kroków.
+    en: |
+      Play one game with the loaded policy `restored` in a new `CartPoleEnv.new(seed: 7)` without a step counter, but at most
+      500 steps. Check whether it lasted longer than 100 steps.
+  code: |
+    p RL::Envs::CartPoleEnv.new(seed: 7).rollout(500, policy: restored).size > 100
+  output: |
+    true

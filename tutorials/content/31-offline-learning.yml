@@ -1,0 +1,141 @@
+id: offline-learning
+level: expert
+seconds: 30
+title: { pl: Uczenie z gotowych nagrań, en: Learning from recordings }
+summary:
+  pl: Naucz politykę lepszą niż ta, która zebrała dane, bez ani jednego nowego kroku w środowisku.
+  en: Train a policy better than the one that collected the data, without a single new step in the environment.
+steps:
+  - title: { pl: Zbiór pełen błędów, en: A dataset full of mistakes }
+    text:
+      pl: |
+        Na prawdziwym robocie próbowanie jest drogie, ale często są już zapisy jego pracy. Przygotujmy taki zbiór: regulator
+        rozpędza wahadło i stabilizuje je w pionie, lecz w 20-80% kroków obraca silnik w złą stronę. `LazyMemmapStorage`
+        trzyma dane w plikach, więc zbiór może być większy niż pamięć komputera.
+      en: |
+        Trying things out on a real robot is expensive, but recordings of its work often exist already. Let us prepare such a
+        dataset: a controller swings the pendulum and stabilizes it upright, but in 20-80% of the steps it turns the motor the
+        wrong way. `LazyMemmapStorage` keeps the data in files, so a dataset can be larger than the computer's memory.
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      T = RbTorchAI
+      M = RL::Modules
+      T.manual_seed(0)
+      GAMES = 100
+      LENGTH = 200
+
+      sloppy = lambda do |state|
+        cosine, sine, speed = state[:observation].unbind(-1)
+        energy = (speed.square / 6) + (cosine * 5)
+        torque = T.where(cosine.gt(0.8), (sine * -10) - (speed * 2), speed.sign * (5 - energy) * 2).clamp(-2, 2)
+        mistakes = T.rand([GAMES]).lt(T.linspace(0.2, 0.8, GAMES))
+        state.set(:action, T.where(mistakes, -torque, torque).unsqueeze(-1))
+      end
+
+      recording = RL::Envs::PendulumEnv.new(batch_size: [GAMES], seed: 0).rollout(LENGTH, policy: sloppy)
+      storage = RL::Data::LazyMemmapStorage.new(GAMES * LENGTH)
+      buffer = RL::Data::ReplayBuffer.new(storage: storage, batch_size: 256)
+      buffer.extend(recording.flatten)
+      p buffer.size
+      puts "average score in the data ≈ #{recording[:next, :reward].sum([1]).mean.item.round}"
+    output: |
+      20000
+      average score in the data ≈ -1094
+  - title: { pl: Naśladowanie nie wystarcza, en: Imitation is not enough }
+    text:
+      pl: |
+        `BCLoss` uczy sieć powtarzać akcje z nagrań. Kopiuje jednak wszystko, także błędy, więc wychodzi z tego uśredniony,
+        słaby kierowca. Funkcje `train` i `score` przydadzą się też w następnym kroku.
+      en: |
+        `BCLoss` teaches a network to repeat the actions from the recordings. But it copies everything, mistakes included, so
+        the result is an averaged, poor driver. We will use the `train` and `score` functions in the next steps too.
+    code: |
+      def mlp(inputs, outputs)
+        M::MLP.new(in_features: inputs, out_features: outputs, num_cells: [64, 64], activation: :relu)
+      end
+
+      def make_actor
+        parameters = M::TensorDictModule.new(M::Sequential.new(mlp(3, 2), M::NormalParamExtractor.new),
+                                             in_keys: [:observation], out_keys: %i[loc scale])
+        M::ProbabilisticActor.new(parameters, in_keys: %i[loc scale], distribution_class: M::Distributions::TanhNormal,
+                                              distribution_options: { low: -2.0, high: 2.0, tanh_loc: true })
+      end
+
+      def train(loss, buffer, steps, updater = nil)
+        optimizer = T::Optim::Adam.new(loss.parameters, lr: 1e-3)
+        steps.times do
+          optimizer.zero_grad
+          loss.total(loss.call(buffer.sample)).backward
+          optimizer.step
+          updater&.step
+        end
+      end
+
+      def score(actor)
+        env = RL::Envs::PendulumEnv.new(batch_size: [32], seed: 1)
+        RL::Trainers::Evaluator.new(env, actor, interval: 1, max_steps: LENGTH).evaluate
+      end
+
+      copycat = make_actor
+      train(RL::Objectives::BCLoss.new(copycat), buffer, 1000)
+      copied = score(copycat)
+      puts "imitation ≈ #{copied.round}"
+      p copied < -800
+    output: |
+      imitation ≈ -1237
+      true
+  - title: { pl: IQL wybiera dobre ruchy, en: IQL picks the good moves }
+    text:
+      pl: |
+        IQL ocenia ruchy z nagrań i naśladuje głównie te, które były lepsze niż zwykle. Zwykłe metody, np. SAC, zawodzą na
+        gotowych danych, bo pytają sieć o akcje, których nikt nie wykonał, i wierzą w jej zmyślone oceny. IQL pyta tylko o akcje
+        ze zbioru. `expectile` bliskie 1 oznacza patrzenie na najlepsze wyniki, a `temperature` większy nacisk na dobre ruchy.
+      en: |
+        IQL rates the moves in the recordings and imitates mainly those that were better than usual. Ordinary methods such as
+        SAC fail on recorded data, because they ask the network about actions that nobody took and believe its made-up ratings.
+        IQL asks only about actions from the dataset. An `expectile` close to 1 means looking at the best outcomes, and a
+        higher `temperature` puts more emphasis on good moves.
+    code: |
+      actor = make_actor
+      qvalue = M::ValueOperator.new(mlp(4, 1), in_keys: %i[observation action])
+      value = M::ValueOperator.new(mlp(3, 1))
+      loss = RL::Objectives::IQLLoss.new(actor, qvalue, value, expectile: 0.8, temperature: 3.0)
+      loss.make_value_estimator(:td0, gamma: 0.98)
+      p loss.call(buffer.sample).keys.grep(/^loss_/)
+    output: |
+      [:loss_actor, :loss_qvalue, :loss_value]
+  - title: { pl: Lepszy niż nauczyciel, en: Better than the teacher }
+    text:
+      pl: |
+        Po 3000 kroków optymalizacji polityka gra wielokrotnie lepiej niż regulator, od którego pochodzą dane. Środowiska
+        używamy tylko do oceny.
+      en: |
+        After 3000 optimization steps the policy plays many times better than the controller that produced the data. We use the
+        environment only for evaluation.
+    code: |
+      train(loss, buffer, 3000, RL::Objectives::SoftUpdate.new(loss, tau: 0.005))
+      learned = score(actor)
+      puts "IQL ≈ #{learned.round}"
+      p learned > -500
+    output: |
+      IQL ≈ -129
+      true
+exercise:
+  text:
+    pl: |
+      Sprawdź, czy krytyk odróżnia dobre ruchy od złych. Policz `qvalue` dla próbki z bufora i dla tej samej próbki z odwróconym
+      znakiem akcji. W połowie nagrań błędów jest mało (pierwsze 50 gier), więc na danych `recording[0..49]` oryginalne akcje
+      powinny mieć wyższą średnią ocenę.
+    en: |
+      Check whether the critic can tell good moves from bad ones. Compute `qvalue` for recorded steps and for the same steps
+      with the sign of the action flipped. Half of the recordings contain few mistakes (the first 50 games), so on
+      `recording[0..49]` the original actions should have a higher average rating.
+  code: |
+    good = recording[0..49].flatten.select(:observation, :action)
+    flipped = good.clone.set(:action, -good[:action])
+    ratings = [good, flipped].map { |data| qvalue.call(data)[:state_action_value].mean.item }
+    p ratings.first > ratings.last
+  output: |
+    true

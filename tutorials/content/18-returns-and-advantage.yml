@@ -1,0 +1,104 @@
+id: returns-and-advantage
+level: basic
+title: { pl: Który ruch był dobry, en: Which move was good }
+summary:
+  pl: Policz przyszłe nagrody każdego kroku i odróżnij zasługę ruchu od dobrej sytuacji.
+  en: Compute the future rewards of each step and tell the merit of a move from a good situation.
+steps:
+  - title: { pl: Suma przyszłych nagród, en: The sum of future rewards }
+    text:
+      pl: |
+        Ruch oceniamy po tym, co nastąpiło później, a nie wcześniej. `reward2go` sumuje nagrody od danego kroku do końca gry.
+        Ostatni wymiar tensorów ma rozmiar 1, a przedostatni to czas. `done` zaznacza koniec gry.
+      en: |
+        We judge a move by what happened after it, not before. `reward2go` adds up the rewards from a given step to the end of
+        the game. The last dimension of the tensors has size 1 and the one before it is time. `done` marks the end of a game.
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      T = RbTorchAI
+      Returns = RL::Objectives::ValueFunctional
+      T.manual_seed(0)
+
+      reward = T.tensor([[1.0], [1.0], [1.0], [5.0]])
+      done = T.tensor([[false], [false], [false], [true]])
+      p Returns.reward2go(reward, done, 1.0).flatten.sizes
+      puts Returns.reward2go(reward, done, 1.0)
+    output: |
+      [4]
+       8
+       7
+       6
+       5
+      [ CPUFloatType{4,1} ]
+  - title: { pl: Przyszłość waży mniej, en: The future weighs less }
+    text:
+      pl: |
+        Współczynnik gamma zmniejsza wagę odległych nagród: nagroda za dwa kroki liczy się gamma razy gamma. Dla gamma 0,5
+        ostatnia nagroda 5 jest z pierwszego kroku warta tylko 0,625.
+      en: |
+        The gamma factor reduces the weight of distant rewards: a reward two steps away counts gamma times gamma. With gamma
+        0.5 the last reward of 5 is worth only 0.625 from the first step.
+    code: |
+      puts Returns.reward2go(reward, done, 0.5)
+    output: |2
+       2.3750
+       2.7500
+       3.5000
+       5.0000
+      [ CPUFloatType{4,1} ]
+  - title: { pl: Kilka gier w jednym ciągu, en: Several games in a row }
+    text:
+      pl: |
+        Nagrody nie mogą przechodzić z jednej gry do drugiej. Dwa znaczniki `done` dzielą te same cztery kroki na dwie gry
+        i każda jest sumowana osobno.
+      en: |
+        Rewards must not leak from one game into another. Two `done` flags split the same four steps into two games and each
+        is summed separately.
+    code: |
+      two_games = T.tensor([[false], [true], [false], [true]])
+      puts Returns.reward2go(reward, two_games, 1.0)
+    output: |2
+       2
+       1
+       6
+       5
+      [ CPUFloatType{4,1} ]
+  - title: { pl: Przewaga, en: The advantage }
+    text:
+      pl: |
+        Wysoka suma nagród może wynikać z tego, że sytuacja była już dobra. Przewaga to różnica między tym, co się stało,
+        a tym, czego oczekiwał krytyk, czyli sieć przewidująca wartość stanu. Dodatnia oznacza ruch lepszy niż zwykle.
+        `GAE` liczy ją dla całej trajektorii i dodaje do danych, razem z celem do uczenia krytyka.
+      en: |
+        A high sum of rewards may come from the situation already being good. The advantage is the difference between what
+        happened and what the critic expected; the critic is a network that predicts the value of a state. A positive one means
+        a move better than usual. `GAE` computes it for a whole trajectory and adds it to the data together with a target for
+        training the critic.
+    code: |
+      env = RL::Envs::CartPoleEnv.new(batch_size: [4], seed: 0)
+      critic = RL::Modules::ValueOperator.new(RL::Modules::MLP.new(in_features: 4, out_features: 1, num_cells: [64]))
+      gae = RL::Objectives::GAE.new(gamma: 0.99, lmbda: 0.95, value_network: critic)
+      data = gae.call(env.rollout(50, break_when_any_done: false))
+      p data[:state_value].sizes
+      p data[:advantage].sizes
+      p T.allclose(data[:advantage], data[:value_target] - data[:state_value], 1e-4, 1e-4)
+    output: |
+      [4, 50, 1]
+      [4, 50, 1]
+      true
+exercise:
+  text:
+    pl: |
+      Ile w CartPole warta jest gra bez końca, jeśli każdy krok daje nagrodę 1, a gamma to 0,99? Policz `reward2go` dla 2000
+      nagród równych 1 i wypisz zaokrągloną wartość pierwszego kroku. Wzór to 1 / (1 - gamma).
+    en: |
+      How much is an endless game of CartPole worth if every step gives a reward of 1 and gamma is 0.99? Compute `reward2go`
+      for 2000 rewards equal to 1 and print the rounded value of the first step. The formula is 1 / (1 - gamma).
+  code: |
+    endless = T.ones([2000, 1])
+    never = T.zeros([2000, 1], dtype: :bool)
+    p Returns.reward2go(endless, never, 0.99)[0].item.round
+  output: |
+    100

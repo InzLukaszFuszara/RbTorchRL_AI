@@ -1,0 +1,92 @@
+id: tensordict-operations
+level: basic
+title: { pl: Działania na całym słowniku, en: Operations on a whole dictionary }
+summary:
+  pl: Wybieraj przypadki, zmieniaj kształt, łącz i zapisuj wszystkie tensory naraz.
+  en: Select cases, change the shape, join and save all tensors at once.
+steps:
+  - title: { pl: Wybieraj przypadki, en: Select cases }
+    text:
+      pl: |
+        Liczba, zakres albo tablica w nawiasie wybiera przypadki ze wszystkich wpisów naraz. Pojedynczy numer usuwa wymiar
+        wsadu, a zakres go zostawia.
+      en: |
+        A number, a range or an array in brackets selects cases from all entries at once. A single number removes the
+        batch dimension, while a range keeps it.
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      T = RbTorchAI
+
+      data = RL::TensorDict.new({ step: T.arange(6), observation: T.zeros([6, 3]) }, [6])
+      p data[2][:step].item
+      p data[1..3].batch_size
+      puts data[[0, 5]][:step]
+    output: |
+      2
+      [3]
+       0
+       5
+      [ CPULongType{2} ]
+  - title: { pl: Zmień układ wsadu, en: Rearrange the batch }
+    text:
+      pl: |
+        Sześć kroków można ułożyć jako dwie gry po trzy kroki. `reshape` zmienia tylko wymiary wsadu, więc obserwacja nadal
+        ma trzy liczby. `flatten` wraca do jednego wymiaru.
+      en: |
+        Six steps can be arranged as two games of three steps. `reshape` changes only the batch dimensions, so the
+        observation still has three numbers. `flatten` returns to one dimension.
+    code: |
+      games = data.reshape(2, 3)
+      p games.batch_size
+      p games[:observation].sizes
+      p games.flatten.batch_size
+    output: |
+      [2, 3]
+      [2, 3, 3]
+      [6]
+  - title: { pl: Łącz słowniki, en: Join dictionaries }
+    text:
+      pl: |
+        `cat` łączy słowniki wzdłuż istniejącego wymiaru, a `stack` dodaje nowy. `unbind` robi odwrotność `stack`: dzieli
+        słownik na tablicę mniejszych.
+      en: |
+        `cat` joins dictionaries along an existing dimension and `stack` adds a new one. `unbind` is the opposite of
+        `stack`: it splits a dictionary into an array of smaller ones.
+    code: |
+      first, second = games.unbind
+      p first.batch_size
+      p RL::TensorDict.cat([first, second]).batch_size
+      p RL::TensorDict.stack([first, second]).batch_size
+    output: |
+      [3]
+      [6]
+      [2, 3]
+  - title: { pl: Zapisz na dysku, en: Save to disk }
+    text:
+      pl: |
+        `save` zapisuje cały słownik do jednego pliku, a `load` go odtwarza. Porównanie `==` dwóch słowników sprawdza klucze,
+        kształty i wszystkie wartości. Wczytuj tylko pliki, którym ufasz.
+      en: |
+        `save` writes the whole dictionary to one file and `load` restores it. Comparing two dictionaries with `==` checks
+        the keys, shapes and all values. Only load files you trust.
+    code: |
+      games.save('games.pt')
+      restored = RL::TensorDict.load('games.pt')
+      p restored == games
+    output: |
+      true
+exercise:
+  text:
+    pl: |
+      Metoda `apply` wykonuje blok na każdym tensorze słownika. Zamień wszystkie wpisy `data` na liczby `:float64`
+      i wypisz typ wpisu `:step`.
+    en: |
+      The `apply` method runs a block on every tensor of the dictionary. Convert all entries of `data` to `:float64`
+      numbers and print the type of the `:step` entry.
+  code: |
+    precise = data.apply { |tensor| tensor.to(:float64) }
+    p precise[:step].dtype
+  output: |
+    :float64

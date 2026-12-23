@@ -1,0 +1,102 @@
+id: transforms
+level: basic
+title: { pl: Licznik kroków i suma nagród, en: A step counter and a sum of rewards }
+summary:
+  pl: Dodaj do środowiska limit czasu i wynik gry bez zmiany jego kodu.
+  en: Add a time limit and a game score to an environment without changing its code.
+steps:
+  - title: { pl: Limit kroków, en: A step limit }
+    text:
+      pl: |
+        Transformacja zmienia dane na wejściu albo wyjściu środowiska. `TransformedEnv` łączy środowisko z listą
+        transformacji i działa jak zwykłe środowisko. `StepCounter` liczy kroki i przerywa grę po `max_steps`.
+      en: |
+        A transform changes the data going into or out of an environment. `TransformedEnv` combines an environment with
+        a list of transforms and behaves like an ordinary environment. `StepCounter` counts steps and stops the game after
+        `max_steps`.
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      T = RbTorchAI
+      T.manual_seed(0)
+
+      env = RL::Envs::TransformedEnv.new(RL::Envs::PendulumEnv.new(seed: 0), RL::Envs::StepCounter.new(max_steps: 100))
+      game = env.rollout(1000)
+      p game.size
+      p game[:next, :step_count][-1].item
+      p game[:next, :truncated][-1].item
+    output: |
+      100
+      100
+      true
+  - title: { pl: Wynik gry, en: The game score }
+    text:
+      pl: |
+        `RewardSum` sumuje nagrody od początku gry we wpisie `:episode_reward`. Ostatnia wartość to wynik całej gry.
+        Kolejne transformacje dodasz też do gotowego środowiska metodą `append_transform`.
+      en: |
+        `RewardSum` adds up the rewards since the start of the game in the `:episode_reward` entry. The last value is the
+        score of the whole game. You can also add transforms to an existing environment with `append_transform`.
+    code: |
+      env.append_transform(RL::Envs::RewardSum.new)
+      game = env.rollout(1000)
+      total = game[:next, :reward].sum.item
+      p (game[:next, :episode_reward][-1].item - total).abs < 0.01
+    output: |
+      true
+  - title: { pl: Specyfikacje się zgadzają, en: The specs still match }
+    text:
+      pl: |
+        Transformacje poprawiają też specyfikacje, więc nowe wpisy są w `observation_spec`. Po resecie licznik i suma
+        zaczynają od zera.
+      en: |
+        Transforms update the specs too, so the new entries are in `observation_spec`. After a reset the counter and the sum
+        start from zero.
+    code: |
+      p env.observation_spec.keys
+      state = env.reset
+      p state[:step_count].item
+      p state[:episode_reward].item
+      p RL::Envs.check_env_specs(env)
+    output: |
+      [:th, :thdot, :observation, :step_count, :episode_reward]
+      0
+      0.0
+      true
+  - title: { pl: Wyniki wielu gier, en: Scores of many games }
+    text:
+      pl: |
+        Z tymi dwiema transformacjami łatwo zmierzyć politykę: wystarczy wybrać `:episode_reward` w krokach, w których gra się
+        skończyła. Służy do tego `masked_select`. Tu wszystkie gry mają po 100 kroków, więc w 300 krokach mieszczą się trzy
+        z każdego z ośmiu wahadeł.
+      en: |
+        With these two transforms it is easy to measure a policy: just pick `:episode_reward` in the steps where a game
+        ended, using `masked_select`. Here every game has 100 steps, so 300 steps hold three games from each of the eight
+        pendulums.
+    code: |
+      many = RL::Envs::TransformedEnv.new(
+        RL::Envs::PendulumEnv.new(batch_size: [8], seed: 0),
+        RL::Envs::StepCounter.new(max_steps: 100), RL::Envs::RewardSum.new
+      )
+      data = many.rollout(300, break_when_any_done: false)
+      scores = data[:next, :episode_reward].masked_select(data[:next, :done])
+      p scores.sizes
+      puts "average score ≈ #{scores.mean.item.round}"
+    output: |
+      [24]
+      average score ≈ -652
+exercise:
+  text:
+    pl: |
+      `FrameSkip.new(4)` powtarza każdą akcję przez 4 kroki. Umieść ją przed `StepCounter` z limitem 10 w środowisku
+      CartPole. Rozegraj grę do pierwszego końca i sprawdź, że pierwsza nagroda wynosi 4.
+    en: |
+      `FrameSkip.new(4)` repeats each action for 4 steps. Put it before a `StepCounter` with a limit of 10 in a CartPole
+      environment. Play until the first end and check that the first reward is 4.
+  code: |
+    skipping = RL::Envs::TransformedEnv.new(RL::Envs::CartPoleEnv.new(seed: 0), RL::Envs::FrameSkip.new(4),
+                                            RL::Envs::StepCounter.new(max_steps: 10))
+    p skipping.rollout(100)[:next, :reward][0].item
+  output: |
+    4.0

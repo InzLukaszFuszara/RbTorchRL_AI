@@ -1,0 +1,123 @@
+id: many-processes
+level: intermediate
+seconds: 5
+title: { pl: Zbieranie danych w wielu procesach, en: Collecting data in many processes }
+summary:
+  pl: Wykorzystaj wszystkie rdzenie procesora, gdy środowisko jest wolniejsze niż sieć.
+  en: Use all processor cores when the environment is slower than the network.
+steps:
+  - title: { pl: Kolektor z procesami, en: A collector with processes }
+    text:
+      pl: |
+        Ruby wykonuje kod gry na jednym rdzeniu. `MultiSyncCollector` uruchamia kilka procesów, a w każdym środowisko i kopię
+        polityki. Blok tworzy środowisko już w nowym procesie i dostaje jego numer, z którego robimy ziarno. Partia łączy dane
+        wszystkich procesów. Procesy wymagają funkcji `fork`, więc działają na Linuksie i macOS.
+      en: |
+        Ruby runs the game code on one core. `MultiSyncCollector` starts several processes, each with an environment and a copy
+        of the policy. The block creates the environment inside the new process and gets its number, which we use as the seed.
+        A batch joins the data of all processes. Processes need the `fork` function, so they work on Linux and macOS.
+    code: |
+      require 'rbtorchrl_ai'
+
+      RL = RbTorchRLAI
+      T = RbTorchAI
+      T.manual_seed(0)
+
+      make_env = lambda do |index|
+        RL::Envs::TransformedEnv.new(RL::Envs::CartPoleEnv.new(batch_size: [4], seed: index),
+                                     RL::Envs::StepCounter.new(max_steps: 200))
+      end
+      network = RL::Modules::MLP.new(in_features: 4, out_features: 2, num_cells: [64])
+      policy = RL::Modules::QValueActor.new(network, spec: RL::Data::Categorical.new(2))
+      collector = RL::Collectors::MultiSyncCollector.new(2, policy, frames_per_batch: 160, total_frames: 320, &make_env)
+      shapes = collector.map(&:batch_size)
+      collector.close
+      p shapes
+    output: |
+      [[8, 20], [8, 20]]
+  - title: { pl: Nie czekaj na najwolniejszego, en: Do not wait for the slowest }
+    text:
+      pl: |
+        `MultiAsyncCollector` oddaje partię od tego procesu, który skończył pierwszy. Dane pochodzą wtedy z nieco starszych wag,
+        co nie przeszkadza metodom z buforem, takim jak DQN i SAC. Dla PPO wybieraj wersję synchroniczną.
+      en: |
+        `MultiAsyncCollector` hands over a batch from whichever process finished first. The data then comes from slightly older
+        weights, which is no problem for methods with a buffer such as DQN and SAC. For PPO choose the synchronous version.
+    code: |
+      async = RL::Collectors::MultiAsyncCollector.new(2, policy, frames_per_batch: 80, total_frames: 320, &make_env)
+      frames = async.sum(&:numel)
+      async.close
+      p frames
+    output: |
+      320
+  - title: { pl: Same środowiska w procesach, en: Only the environments in processes }
+    text:
+      pl: |
+        `ParallelEnv` rozdziela na procesy tylko gry, a polityka działa w głównym programie na całym wsadzie. `SerialEnv` robi
+        to samo w jednym procesie i przydaje się do szukania błędów. Oba zachowują się jak jedno środowisko.
+      en: |
+        `ParallelEnv` moves only the games to processes, while the policy runs in the main program on the whole batch.
+        `SerialEnv` does the same in one process and is useful for finding bugs. Both behave like a single environment.
+    code: |
+      single = ->(index) { RL::Envs::PendulumEnv.new(seed: index) }
+      serial = RL::Envs::SerialEnv.new(3, &single)
+      parallel = RL::Envs::ParallelEnv.new(3, &single)
+      p parallel.batch_size
+      push = ->(state) { state.set(:action, T.ones([3, 1])) }
+      same = T.equal(serial.rollout(10, policy: push)[:observation], parallel.rollout(10, policy: push)[:observation])
+      parallel.close
+      p same
+    output: |
+      [3]
+      true
+  - title: { pl: Kiedy to się opłaca, en: When it pays off }
+    text:
+      pl: |
+        Przesyłanie danych między procesami kosztuje, więc szybkie środowiska z dużym `batch_size` lepiej prowadzić w jednym.
+        Zysk widać, gdy krok gry trwa długo. Symulujemy to przerwą 2 ms: dwa procesy czekają jednocześnie.
+      en: |
+        Sending data between processes has a cost, so fast environments with a large `batch_size` are better kept in one.
+        The gain shows when a game step takes long. We simulate this with a 2 ms pause: two processes wait at the same time.
+    code: |
+      class SlowEnv < RL::Envs::PendulumEnv
+        def step_env(dict)
+          sleep 0.002
+          super
+        end
+      end
+
+      def seconds
+        start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        yield
+        Process.clock_gettime(Process::CLOCK_MONOTONIC) - start
+      end
+
+      slow = ->(index) { SlowEnv.new(seed: index) }
+      in_turn = RL::Envs::SerialEnv.new(2, &slow)
+      one = RL::Collectors::Collector.new(in_turn, frames_per_batch: 800)
+      many = RL::Collectors::MultiSyncCollector.new(2, frames_per_batch: 800, &slow)
+      many.collect
+      times = [one, many].map { |source| seconds { source.collect } }
+      many.close
+      puts "one process ≈ #{times.first.round(1)} s, two processes ≈ #{times.last.round(1)} s"
+      p times.last < times.first
+    output: |
+      one process ≈ 2.8 s, two processes ≈ 1.4 s
+      true
+exercise:
+  text:
+    pl: |
+      Zmień wagi sieci (np. wyzeruj je wewnątrz `T::NoGradGuard.new { ... }`) i sprawdź, że procesy je dostają: nowy
+      `MultiSyncCollector` ma zwrócić partię, w której wszystkie wpisy `:action_value` są zerami.
+    en: |
+      Change the network weights (for example set them to zero inside `T::NoGradGuard.new { ... }`) and check that the
+      processes receive them: a `MultiSyncCollector` should return a batch in which all `:action_value` entries are zero.
+  code: |
+    watcher = RL::Collectors::MultiSyncCollector.new(2, policy, frames_per_batch: 80, &make_env)
+    watcher.collect
+    T::NoGradGuard.new { network.parameters.each(&:zero_) }
+    values = watcher.collect[:action_value]
+    watcher.close
+    p values.abs.max.item
+  output: |
+    0.0
