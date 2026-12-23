@@ -5,3 +5,4 @@ doc/
 logs/
 tmp/
 *.gem
+__pycache__/
