@@ -9,6 +9,7 @@ module RbTorchRLAI
         LOG_SQRT_2PI = 0.5 * Math.log(2 * Math::PI)
         private_constant :EPSILON, :LOG_SQRT_2PI
 
+        # Średnia i odchylenie przed ucięciem oraz granice.
         attr_reader :loc, :scale, :low, :high
 
         # low i high to liczby, tablice albo tensory. tanh_loc: ogranicza średnią do (-upscale, upscale).

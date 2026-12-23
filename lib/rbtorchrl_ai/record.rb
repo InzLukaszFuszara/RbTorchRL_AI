@@ -13,13 +13,16 @@ module RbTorchRLAI
   module Record
     # Zapisuje każdą miarę do osobnego pliku CSV z kolumnami step i value, a animacje do plików PNG.
     class CSVLogger
+      # Katalog z plikami CSV.
       attr_reader :directory
 
+      # name: nazwa przebiegu, czyli podkatalog log_dir.
       def initialize(name, log_dir: 'logs')
         @directory = File.join(log_dir, name)
         FileUtils.mkdir_p(File.join(directory, 'scalars'))
       end
 
+      # Dopisuje wartość do pliku o nazwie miary.
       def log_scalar(name, value, step:)
         path = File.join(directory, 'scalars', "#{file_name(name)}.csv")
         CSV.open(path, 'a') do |csv|
@@ -28,6 +31,7 @@ module RbTorchRLAI
         end
       end
 
+      # Zapisuje hiperparametry.
       def log_hparams(params)
         File.write(File.join(directory, 'hparams.json'), JSON.pretty_generate(params))
       end
@@ -49,10 +53,12 @@ module RbTorchRLAI
         @output = output
       end
 
+      # Wypisuje wartość miary.
       def log_scalar(name, value, step:)
         @output.puts "[#{step}] #{name}: #{value.round(4)}"
       end
 
+      # Wypisuje hiperparametry.
       def log_hparams(params)
         params.each { |name, value| @output.puts "#{name}: #{value}" }
       end

@@ -14,6 +14,7 @@ module RbTorchRLAI
         super(max_capacity, alpha: alpha, beta: beta, eps: eps, seed: seed)
       end
 
+      # Długość fragmentu.
       def slice_len = @slicer.slice_len
 
       def clear

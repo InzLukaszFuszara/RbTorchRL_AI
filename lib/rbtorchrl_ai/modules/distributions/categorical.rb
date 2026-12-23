@@ -20,6 +20,7 @@ module RbTorchRLAI
           @logits = T.log_softmax(logits, -1)
         end
 
+        # Prawdopodobieństwa wartości.
         def probs
           @probs ||= logits.exp
         end

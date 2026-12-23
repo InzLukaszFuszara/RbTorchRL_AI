@@ -43,6 +43,7 @@ module RbTorchRLAI
     class MLP < T::Nn::Module
       extend Rebuildable
 
+      # Liczba cech wejścia i kształt wyniku.
       attr_reader :in_features, :out_features
 
       # num_cells to szerokości warstw ukrytych albo jedna szerokość powtórzona depth razy.

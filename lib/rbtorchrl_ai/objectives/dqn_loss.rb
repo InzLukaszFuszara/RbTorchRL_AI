@@ -6,6 +6,7 @@ module RbTorchRLAI
     #
     # Zapisuje w słowniku priorytet :td_error dla bufora priorytetowego.
     class DQNLoss < LossModule
+      # Sieć uczona i docelowa oraz rodzaj akcji.
       attr_reader :value_network, :target_network, :action_space
 
       # value_network to Modules::QValueActor. delay_value: tworzy sieć docelową.

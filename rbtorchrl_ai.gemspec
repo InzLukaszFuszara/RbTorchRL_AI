@@ -7,8 +7,8 @@ Gem::Specification.new do |spec|
   spec.version = RbTorchRLAI::VERSION
   spec.authors = ['Łukasz Fuszara']
   spec.summary = 'Uczenie ze wzmocnieniem w Ruby: port biblioteki TorchRL na gemie rbtorch_ai.'
-  spec.description = 'TensorDict, środowiska z transformacjami, bufory powtórek, polityki, funkcje straty ' \
-                     '(DQN, DDPG, TD3, SAC, IQL, REINFORCE, A2C, PPO, BC), estymatory przewagi i pętla uczenia. ' \
+  spec.description = 'TensorDict, środowiska z transformacjami, bufory powtórek, polityki, 38 funkcji straty ' \
+                     '(m.in. DQN, SAC, PPO, IQL, QMIX, Dreamer V3, TD-MPC2), planery i gotowe trenery. ' \
                      'Wyniki są porównane z oryginalną biblioteką TorchRL.'
   spec.homepage = 'https://github.com/InzLukaszFuszara/RbTorchRL_AI'
   spec.license = 'GPL-3.0-only'
@@ -19,7 +19,7 @@ Gem::Specification.new do |spec|
     'rubygems_mfa_required' => 'true'
   }
 
-  spec.files = Dir['lib/**/*.{rb,py}', 'examples/*.rb', 'LICENSES/*', '*.md', base: __dir__]
+  spec.files = Dir['lib/**/*.{rb,py}', 'examples/*.rb', 'LICENSES/*', '*.md', 'docs/*.md', base: __dir__]
   spec.require_paths = ['lib']
 
   spec.add_dependency 'csv', '~> 3.2'

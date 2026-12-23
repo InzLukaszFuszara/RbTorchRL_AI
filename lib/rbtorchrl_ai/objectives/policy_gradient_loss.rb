@@ -7,6 +7,7 @@ module RbTorchRLAI
     # Gdy słownik nie ma wpisu :advantage, wyznacza go estymator wartości (domyślnie GAE), a czas musi być
     # wtedy ostatnim wymiarem wsadu. Do uczenia w partiach policz przewagę wcześniej, na całych trajektoriach.
     class PolicyGradientLoss < LossModule
+      # Polityka i krytyk.
       attr_reader :actor_network, :critic_network
 
       # clip_value: ogranicza zmianę wartości stanu względem wpisu :state_value.

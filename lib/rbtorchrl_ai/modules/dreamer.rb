@@ -4,6 +4,7 @@ module RbTorchRLAI
   module Modules
     # Koder obrazu dla modelu Dreamer: sploty 4x4 z krokiem 2 i podwajaną liczbą kanałów.
     class ObsEncoder < ConvNet
+      # channels: liczba kanałów po pierwszym splocie. num_layers: liczba splotów.
       def initialize(in_channels:, channels: 32, num_layers: 4)
         super(in_channels: in_channels, num_cells: Array.new(num_layers) { |index| channels * (2**index) },
               kernel_sizes: 4, strides: 2, activation: :relu)
@@ -16,6 +17,7 @@ module RbTorchRLAI
     class ObsDecoder < T::Nn::Module
       extend Rebuildable
 
+      # channels: liczba kanałów przed ostatnim splotem. kernel_sizes: boki filtrów kolejnych splotów.
       def initialize(latent_dim:, channels: 32, out_channels: 3, kernel_sizes: [5, 5, 6, 6])
         super('ObsDecoder')
         width = channels * 32
@@ -41,6 +43,7 @@ module RbTorchRLAI
     class RSSMPrior < T::Nn::Module
       extend Rebuildable
 
+      # state_dim: długość stanu. rnn_hidden_dim: długość pamięci. scale_lb: najmniejsze odchylenie.
       def initialize(action_dim:, state_dim: 30, hidden_dim: 200, rnn_hidden_dim: 200, scale_lb: 0.1)
         super('RSSMPrior')
         @rnn = register_module('rnn', T::Nn::GRUCellImpl.new(hidden_dim, rnn_hidden_dim))
@@ -66,6 +69,7 @@ module RbTorchRLAI
     class RSSMPosterior < T::Nn::Module
       extend Rebuildable
 
+      # obs_embed_dim: liczba cech zakodowanej obserwacji. Pozostałe opcje jak w RSSMPrior.
       def initialize(obs_embed_dim:, state_dim: 30, hidden_dim: 200, rnn_hidden_dim: 200, scale_lb: 0.1)
         super('RSSMPosterior')
         @posterior = register_module('obs_rnn_to_post_projector',
@@ -122,7 +126,9 @@ module RbTorchRLAI
 
     # Model świata z dwóch części: WorldModelWrapper.new(przejście między stanami, nagroda).
     class WorldModelWrapper < TensorDictSequential
+      # Przejście między stanami.
       def transition_model = modules.first
+      # Moduł nagrody.
       def reward_model = modules.last
     end
 

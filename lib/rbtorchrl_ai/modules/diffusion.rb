@@ -9,8 +9,10 @@ module RbTorchRLAI
     class DiffusionModel < T::Nn::Module
       extend Rebuildable
 
+      # Liczba kroków usuwania szumu i liczba składowych akcji.
       attr_reader :num_steps, :action_dim
 
+      # beta_start i beta_end: wariancja szumu dodawanego w pierwszym i ostatnim kroku.
       def initialize(score_network, action_dim:, num_steps: 100, beta_start: 1e-4, beta_end: 0.02)
         super('DiffusionModel')
         @score_network = register_module('score_network', score_network)

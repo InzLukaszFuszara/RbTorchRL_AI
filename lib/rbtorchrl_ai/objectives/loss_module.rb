@@ -24,8 +24,10 @@ module RbTorchRLAI
       DEFAULT_KEYS = { action: :action, reward: :reward, done: :done, terminated: :terminated,
                        priority: :td_error, priority_weight: :priority_weight }.freeze
 
+      # Sposób łączenia próbek, nazwy używanych wpisów i pary sieci uczonych i docelowych.
       attr_reader :reduction, :tensor_keys, :target_pairs
 
+      # reduction: :mean, :sum albo :none (strata każdej próbki).
       def initialize(reduction: :mean)
         unless %i[none mean sum].include?(reduction)
           raise ArgumentError, "Unknown reduction #{reduction.inspect}, expected :none, :mean or :sum"
@@ -86,6 +88,7 @@ module RbTorchRLAI
         self
       end
 
+      # Estymator celu; bez make_value_estimator jest domyślny dla danej straty.
       def value_estimator
         make_value_estimator unless @value_estimator
         @value_estimator

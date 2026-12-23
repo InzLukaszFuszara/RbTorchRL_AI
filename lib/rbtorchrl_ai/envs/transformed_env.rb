@@ -6,6 +6,7 @@ module RbTorchRLAI
     #
     #   env = TransformedEnv.new(CartPoleEnv.new, StepCounter.new(max_steps: 200), RewardSum.new)
     class TransformedEnv < EnvBase
+      # Środowisko bez transformacji i transformacja, zwykle Compose.
       attr_reader :base_env, :transform
 
       def initialize(base_env, *transforms)

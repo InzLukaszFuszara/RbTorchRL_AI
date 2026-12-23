@@ -4,6 +4,7 @@ module RbTorchRLAI
   module Objectives
     # Wspólna część obiektów aktualizujących sieci docelowe funkcji straty.
     class TargetNetUpdater
+      # loss: strata z sieciami docelowymi.
       def initialize(loss)
         raise ArgumentError, "#{loss.class} has no target networks" if loss.target_pairs.empty?
 
@@ -31,8 +32,10 @@ module RbTorchRLAI
 
     # Średnia wykładnicza wag: cel = cel * (1 - tau) + źródło * tau. eps to 1 - tau, jak w TorchRL.
     class SoftUpdate < TargetNetUpdater
+      # Waga nowych wag.
       attr_reader :tau
 
+      # Wymaga dokładnie jednej z opcji tau i eps.
       def initialize(loss, tau: nil, eps: nil)
         super(loss)
         raise ArgumentError, 'Pass either tau or eps' unless tau.nil? ^ eps.nil?
@@ -53,8 +56,10 @@ module RbTorchRLAI
 
     # Kopiuje wagi co interval wywołań step.
     class HardUpdate < TargetNetUpdater
+      # Liczba kroków między kopiami.
       attr_reader :interval
 
+      # interval: liczba kroków między kopiami.
       def initialize(loss, interval: 1000)
         super(loss)
         raise ArgumentError, "interval must be positive, got #{interval}" unless interval.positive?

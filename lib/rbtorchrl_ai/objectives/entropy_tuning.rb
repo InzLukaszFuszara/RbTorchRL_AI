@@ -4,6 +4,7 @@ module RbTorchRLAI
   module Objectives
     # Współczynnik entropii alpha dobierany do zadanej entropii docelowej.
     module EntropyTuning
+      # Logarytm wagi entropii i entropia, do której dąży polityka.
       attr_reader :log_alpha, :target_entropy
 
       def parameters

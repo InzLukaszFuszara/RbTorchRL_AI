@@ -106,6 +106,8 @@ module RbTorchRLAI
     class DreamerV3BlockGRU < T::Nn::Module
       extend Rebuildable
 
+      # belief_dim: długość pamięci, podzielna przez num_blocks. hidden_dim: szerokość warstw wejściowych. num_layers:
+      # liczba warstw blokowych.
       def initialize(state_dim:, action_dim:, hidden_dim:, belief_dim:, num_blocks: 8, num_layers: 1)
         super('DreamerV3BlockGRU')
         @num_blocks = num_blocks
@@ -179,6 +181,7 @@ module RbTorchRLAI
         probabilities + (one_hot - probabilities).detach
       end
 
+      # Zwraca unimix albo zgłasza błąd, gdy nie mieści się w [0, 1).
       def self.check_unimix(unimix)
         return unimix if unimix >= 0 && unimix < 1
 

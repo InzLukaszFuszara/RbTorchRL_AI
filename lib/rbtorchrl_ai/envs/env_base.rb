@@ -13,8 +13,10 @@ module RbTorchRLAI
     class EnvBase
       include Placement
 
+      # Kształt wsadu, specyfikacje wejść i wyjść oraz generator liczb losowych.
       attr_reader :batch_size, :observation_spec, :action_spec, :reward_spec, :done_spec, :generator
 
+      # seed: ziarno generatora środowiska; bez niego pochodzi z globalnego generatora LibTorch.
       def initialize(batch_size: [], seed: nil)
         resize(batch_size)
         self.seed = seed || Ops.random_seed
@@ -73,6 +75,7 @@ module RbTorchRLAI
 
       # Klucze wszystkich akcji i nagród: [:action] albo klucze wpisów grup agentów.
       def action_keys = action_spec.is_a?(Data::Composite) ? action_spec.keys(nested: true, leaves: true) : [:action]
+      # Klucze wszystkich nagród: [:reward] albo klucze wpisów grup agentów.
       def reward_keys = reward_spec.is_a?(Data::Composite) ? reward_spec.keys(nested: true, leaves: true) : [:reward]
 
       # Opis nagrody o podanym kluczu.
@@ -80,6 +83,7 @@ module RbTorchRLAI
         reward_spec.is_a?(Data::Composite) ? reward_spec[*Array(key)] : reward_spec
       end
 
+      # Wykonuje krok z losową akcją, domyślnie od nowego epizodu.
       def rand_step(dict = reset)
         step(rand_action(dict))
       end

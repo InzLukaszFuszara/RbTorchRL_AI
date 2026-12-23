@@ -10,6 +10,7 @@ module RbTorchRLAI
       AGGREGATIONS = { mean: ->(values) { values.mean([0]) }, min: ->(values) { values.amin([0]) } }.freeze
       private_constant :AGGREGATIONS
 
+      # Polityka flow matching, od której uczy się polityka jednokrokowa.
       attr_reader :flow_policy
 
       # flow_policy: FlowMatchingPolicy, actor_network: OneStepPolicy. q_aggregation: :mean albo :min.

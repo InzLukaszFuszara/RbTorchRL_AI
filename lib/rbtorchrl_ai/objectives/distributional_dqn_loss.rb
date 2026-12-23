@@ -7,8 +7,10 @@ module RbTorchRLAI
     class DistributionalDQNLoss < LossModule
       include DistributionalTarget
 
+      # Sieć uczona i docelowa.
       attr_reader :value_network, :target_network
 
+      # gamma: współczynnik dyskontowania. delay_value: używa sieci docelowej.
       def initialize(value_network, gamma: 0.99, delay_value: true, reduction: :mean)
         super(reduction: reduction)
         @value_network = value_network

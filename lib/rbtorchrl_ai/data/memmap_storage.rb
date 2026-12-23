@@ -18,6 +18,7 @@ module RbTorchRLAI
       SIZE = 'size.bin'
       private_constant :META, :SIZE
 
+      # Katalog z plikami danych.
       attr_reader :directory
 
       class << self
@@ -27,6 +28,7 @@ module RbTorchRLAI
           allocate.tap { |storage| storage.send(:reopen, directory, meta) }
         end
 
+        # Czy w katalogu są już zapisane dane?
         def exist?(directory)
           File.exist?(File.join(directory, META))
         end

@@ -10,9 +10,12 @@ module RbTorchRLAI
 
       module_function
 
+      # Zamienia dane na bajty.
       def dump(value) = Marshal.dump(encode(value))
+      # Odtwarza dane zapisane przez dump.
       def load(bytes) = decode(Marshal.load(bytes)) # rubocop:disable Security/MarshalLoad -- dane własnych procesów
 
+      # Zamienia tensory, słowniki i specyfikacje na proste obiekty Ruby.
       def encode(value)
         case value
         when Hash then value.transform_values { |item| encode(item) }
@@ -21,6 +24,7 @@ module RbTorchRLAI
         end
       end
 
+      # Odwraca encode.
       def decode(value)
         case value
         when Packed then decode_packed(value)

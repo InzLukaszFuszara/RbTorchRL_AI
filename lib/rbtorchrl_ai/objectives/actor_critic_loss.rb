@@ -4,6 +4,7 @@ module RbTorchRLAI
   module Objectives
     # Wspólna część metod off-policy z aktorem i zespołem sieci wartości par stan-akcja.
     class ActorCriticLoss < LossModule
+      # Polityka oraz krytycy uczeni i docelowi.
       attr_reader :actor_network, :qvalue_networks, :target_qvalue_networks
 
       # qvalue_network to jedna sieć powielana num_qvalue_nets razy z nowymi wagami albo tablica sieci.

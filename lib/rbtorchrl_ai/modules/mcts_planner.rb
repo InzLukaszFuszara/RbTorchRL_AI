@@ -18,6 +18,7 @@ module RbTorchRLAI
       Node = Struct.new(:dict, :sign, :actions, :prior, :visits, :wins, :squares, :children)
       private_constant :Node
 
+      # Środowisko i graf odwiedzonych przejść (MCTSForest).
       attr_reader :env, :forest
 
       # player_key: wpis z numerem gracza 0 albo 1; nagroda środowiska należy do gracza 0. Bez niego gra jedna osoba.

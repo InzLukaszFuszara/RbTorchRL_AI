@@ -9,6 +9,7 @@ module RbTorchRLAI
       SCHEMA = '__schema__'
       private_constant :SCHEMA
 
+      # Dodaje metody klasy, w tym load.
       def self.included(base)
         base.extend(ClassMethods)
       end

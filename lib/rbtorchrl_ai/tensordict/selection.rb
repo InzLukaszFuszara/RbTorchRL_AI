@@ -4,6 +4,7 @@ module RbTorchRLAI
   class TensorDict
     # Wybór, pomijanie i zmiana nazw wpisów.
     module Selection
+      # Zmienia nazwę wpisu.
       def rename_key(old, new)
         value = get(old)
         delete(old)

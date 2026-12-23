@@ -17,6 +17,7 @@ module RbTorchRLAI
       include Enumerable
       include State
 
+      # Środowisko, polityka oraz liczby kroków: w jednej partii i łącznie (nil oznacza brak końca).
       attr_reader :env, :policy, :frames_per_batch, :total_frames
       # Liczba dotychczas zebranych kroków.
       attr_reader :frames

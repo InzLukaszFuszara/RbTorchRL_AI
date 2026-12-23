@@ -25,9 +25,13 @@ module RbTorchRLAI
           @log_half_width = width.is_a?(Numeric) ? Math.log(@half_width) : @half_width.log
         end
 
+        # Dolna granica.
         def low = tensor_bounds.first
+        # Górna granica.
         def high = tensor_bounds.last
+        # Średnia przed przekształceniem tanh.
         def loc = @base.loc
+        # Odchylenie przed przekształceniem tanh.
         def scale = @base.scale
 
         def rsample(shape = [])

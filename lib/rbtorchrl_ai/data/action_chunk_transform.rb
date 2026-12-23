@@ -9,6 +9,7 @@ module RbTorchRLAI
     # Fragment :action_chunk ma kształt [*wsad, czas, chunk_size, akcja]. Za końcem epizodu albo danych powtarza
     # ostatnią akcję, a :action_is_pad oznacza te miejsca. Epizody rozdziela wpis [:next, :done].
     class ActionChunkTransform
+      # Liczba akcji w jednym fragmencie.
       attr_reader :chunk_size
 
       def initialize(chunk_size, action_key: :action, chunk_key: :action_chunk, pad_key: :action_is_pad)

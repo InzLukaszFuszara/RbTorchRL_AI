@@ -5,7 +5,20 @@ Gem `rbtorchrl_ai` to port biblioteki [TorchRL](https://github.com/pytorch/rl) d
 
 Gem zawiera kompletną ścieżkę uczenia ze wzmocnieniem: od środowiska do wytrenowanej polityki. Liczy na CPU,
 a obsługa [kart NVIDIA](#karta-graficzna) jest napisana, ale jeszcze niesprawdzona na prawdziwej karcie.
-Nie jest to jeszcze cały TorchRL. Kolejne części opisuje [ROADMAP.md](ROADMAP.md).
+Nie jest to cały TorchRL: [lista klas](docs/zgodnosc.md) podaje stan każdej z nich, a plany opisuje
+[ROADMAP.md](ROADMAP.md).
+
+## Dokumentacja
+
+- [PPO krok po kroku](docs/tutorial-ppo.md)
+- [Własne środowisko](docs/tutorial-srodowisko.md)
+- [Własna funkcja straty](docs/tutorial-strata.md)
+- [Dla znających TorchRL w Pythonie](docs/z-pythona.md)
+- [Klasy TorchRL i ich odpowiedniki](docs/zgodnosc.md)
+- [Wspólne interfejsy](docs/interfejsy.md)
+- [Zasady wersji](docs/wersje.md)
+
+Opis wszystkich klas i metod tworzy polecenie `bundle exec rake rdoc` w katalogu `doc`.
 
 ## Instalacja
 
@@ -16,7 +29,7 @@ opublikowany na rubygems.org, więc zbuduj go z repozytorium:
 
 ```sh
 gem build rbtorchrl_ai.gemspec
-gem install rbtorchrl_ai-0.12.0.gem
+gem install rbtorchrl_ai-1.0.0.gem
 ```
 
 ## Pierwsze kroki
@@ -493,6 +506,7 @@ zmniejsza tę różnicę. Pomiar powtórzysz poleceniami `ruby -Ilib tools/bench
 ```sh
 bundle install
 bundle exec rake            # testy, testy urządzeń i RuboCop
+bundle exec rake rdoc        # opis klas w katalogu doc
 bundle exec rake test_device # tylko położenie tensorów, na zastępczym urządzeniu
 ```
 

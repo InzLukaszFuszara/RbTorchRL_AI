@@ -7,6 +7,7 @@ module RbTorchRLAI
     # Dołącz go przez extend do własnej sieci, z której korzysta funkcja straty z siecią docelową.
     # Moduły wśród argumentów są kopiowane.
     module Rebuildable
+      # Tworzy moduł i zapamiętuje argumenty.
       def new(*args, **options, &block)
         super.tap { |network| network.instance_variable_set(:@build_arguments, [args, options, block]) }
       end

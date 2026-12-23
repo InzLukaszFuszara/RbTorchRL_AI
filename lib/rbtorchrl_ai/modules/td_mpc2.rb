@@ -6,8 +6,10 @@ module RbTorchRLAI
     #
     # Części to moduły na TensorDict. call wykonuje wszystkie, encode samo kodowanie, a step krok bez kodowania.
     class WorldModel < TensorDictSequential
+      # Części modelu; done_head i decoder mogą być nil.
       attr_reader :encoder, :dynamics, :reward_head, :done_head, :decoder
 
+      # done_head: przewiduje koniec epizodu, a decoder odtwarza obserwację; obie części są opcjonalne.
       def initialize(encoder, dynamics, reward_head, done_head: nil, decoder: nil)
         super([encoder, dynamics, reward_head, done_head, decoder].compact)
         @encoder = encoder
@@ -17,9 +19,11 @@ module RbTorchRLAI
         @decoder = decoder
       end
 
+      # Zapisuje stan ukryty obserwacji.
       def encode(dict) = encoder.call(dict)
       def step(dict) = modules.drop(1).inject(dict) { |result, item| item.call(result) }
 
+      # Odtwarza obserwację ze stanu ukrytego.
       def decode(dict)
         raise ArgumentError, 'This world model has no decoder' unless decoder
 
@@ -106,6 +110,7 @@ module RbTorchRLAI
       end
       private_constant :TargetNetworks
 
+      # Sieci docelowe i zapis wartości dwoma punktami.
       attr_reader :networks, :target, :codec
 
       # codec: SymlogTwoHot, z którego punktami związane są logity.
@@ -130,6 +135,7 @@ module RbTorchRLAI
       def call(dict) = dict.set(:q_logits, logits(dict.get(:latent), dict.get(:action)))
       alias forward call
 
+      # Logity wartości akcji, o kształcie [*wsad, liczba sieci, num_bins].
       def logits(latent, action, source: :online)
         input = T.cat([latent, action], -1)
         T.stack(evaluate(networks_of(source), source, input), -2)
@@ -191,11 +197,13 @@ module RbTorchRLAI
                        TensorDictModule.new(reward, in_keys: inputs, out_keys: [%i[next reward_logits]]))
       end
 
+      # Sieć polityki dla stanu o latent_dim cechach.
       def policy(action_dim:, latent_dim: 512, mlp_dim: 512, log_std_range: [-10.0, 2.0])
         net = TdMpc2Policy.new(network(latent_dim, [mlp_dim] * 2, 2 * action_dim), log_std_range: log_std_range)
         TensorDictModule.new(net, in_keys: [:latent], out_keys: %i[action mean log_std entropy scaled_entropy])
       end
 
+      # Zespół num_q sieci wartości akcji.
       def q_ensemble(action_dim:, latent_dim: 512, mlp_dim: 512, num_q: 5, num_bins: 101, vmin: -10.0, vmax: 10.0,
                      dropout: 0.01)
         networks = Array.new(num_q) do

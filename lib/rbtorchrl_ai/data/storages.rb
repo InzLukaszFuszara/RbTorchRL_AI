@@ -9,6 +9,7 @@ module RbTorchRLAI
       FILES = 'storage.memmap'
       private_constant :ARCHIVE, :FILES
 
+      # Największa liczba elementów.
       attr_reader :max_size, :size
 
       def initialize(max_size)
@@ -101,6 +102,7 @@ module RbTorchRLAI
     #
     # device: urządzenie danych, np. 'cuda' dla małych buforów; nil oznacza urządzenie pierwszych zapisanych danych.
     class LazyTensorStorage < Storage
+      # Urządzenie danych. Bez opcji konstruktora jest znane dopiero po pierwszym zapisie.
       attr_reader :device
 
       def initialize(max_size, device: nil)

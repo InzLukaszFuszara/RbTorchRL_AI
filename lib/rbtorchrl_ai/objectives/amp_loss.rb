@@ -10,6 +10,7 @@ module RbTorchRLAI
       VARIANTS = %i[least_squares logistic].freeze
       private_constant :VARIANTS
 
+      # Uczony dyskryminator.
       attr_reader :discriminator_network
 
       def initialize(discriminator_network, gradient_penalty: 10.0, variant: :least_squares, reduction: :mean)

@@ -4,6 +4,7 @@ module RbTorchRLAI
   module Data
     # Numer jednej z n możliwości: 0...n.
     class Categorical < TensorSpec
+      # Liczba wartości.
       attr_reader :n
 
       def initialize(n, shape: [], dtype: :int64)
@@ -49,6 +50,7 @@ module RbTorchRLAI
 
     # Wektor n wartości z jedną jedynką.
     class OneHot < TensorSpec
+      # Liczba wartości, równa długości wektora.
       attr_reader :n
 
       def initialize(n, shape: nil, dtype: :bool)
@@ -102,6 +104,7 @@ module RbTorchRLAI
 
     # Kilka niezależnych wyborów: ostatni wymiar przechowuje numer dla każdego elementu nvec.
     class MultiCategorical < TensorSpec
+      # Liczby wartości kolejnych składowych.
       attr_reader :nvec
 
       def initialize(nvec, shape: nil, dtype: :int64)
@@ -141,6 +144,7 @@ module RbTorchRLAI
 
     # Kilka niezależnych wyborów zapisanych jako złączone wektory one-hot.
     class MultiOneHot < TensorSpec
+      # Liczby wartości kolejnych składowych.
       attr_reader :nvec
 
       def initialize(nvec, shape: nil, dtype: :bool)

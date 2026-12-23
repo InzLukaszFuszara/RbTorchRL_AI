@@ -13,8 +13,10 @@ module RbTorchRLAI
       # Gałąź: krok ze słownikiem :next, liczba przejść (visits) i następny węzeł.
       Edge = Struct.new(:step, :visits, :child)
 
+      # Wpisy, które odróżniają stany i akcje.
       attr_reader :observation_keys, :action_keys
 
+      # observation_keys i action_keys: wpisy, które odróżniają stany i akcje.
       def initialize(observation_keys: [:observation], action_keys: [:action])
         @observation_keys = Keys.list(observation_keys)
         @action_keys = Keys.list(action_keys)
@@ -39,6 +41,7 @@ module RbTorchRLAI
       # Węzeł stanu ze słownika albo nil.
       def [](dict) = @nodes[identity(dict, observation_keys)]
 
+      # Czy stan ze słownika jest w grafie?
       def key?(dict) = @nodes.key?(identity(dict, observation_keys))
 
       # Liczba różnych przejść.

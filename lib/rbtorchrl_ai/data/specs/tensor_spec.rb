@@ -5,6 +5,7 @@ module RbTorchRLAI
   module Data
     # Opis dziedziny tensora: kształt, typ i dopuszczalne wartości. Klasa bazowa.
     class TensorSpec
+      # Kształt, typ i urządzenie wartości.
       attr_reader :shape, :dtype, :device
 
       def initialize(shape, dtype)
@@ -29,10 +30,12 @@ module RbTorchRLAI
         include?(tensor) ? tensor : nearest(tensor)
       end
 
+      # Tensor zer. batch dodaje wymiary z lewej strony.
       def zero(batch = [])
         T.zeros(Array(batch) + shape, dtype: dtype, device: device)
       end
 
+      # Tensor jedynek. batch dodaje wymiary z lewej strony.
       def one(batch = [])
         T.ones(Array(batch) + shape, dtype: dtype, device: device)
       end
@@ -56,6 +59,7 @@ module RbTorchRLAI
         target == device ? self : dup.tap { |spec| spec.send(:move, target) }
       end
 
+      # Porównuje klasę, kształt, typ i granice.
       def ==(other)
         other.class == self.class && other.shape == shape && other.dtype == dtype && same_domain?(other)
       end

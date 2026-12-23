@@ -12,6 +12,7 @@ module RbTorchRLAI
     # Obraz to wpis uint8 [wysokość, szerokość, 3], więc ToTensorImage umieść za tą transformacją. We wsadzie środowisk
     # nagrywane jest pierwsze.
     class VideoRecorder < Envs::Transform
+      # Dziennik, do którego trafia film, i jego nazwa.
       attr_reader :logger, :name
 
       # skip: zapisuje co skip-tą klatkę. max_frames: limit klatek między wywołaniami dump.

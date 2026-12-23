@@ -13,6 +13,7 @@ module RbTorchRLAI
     #
     # Krok liczy gradient, więc politykę można uczyć przez model. Epizod nie jest resetowany w środku rolloutu.
     class ModelBasedEnv < EnvBase
+      # Model, który wykonuje krok.
       attr_reader :world_model
 
       def initialize(world_model, observation_spec:, action_spec:, reward_spec: nil, batch_size: [], seed: nil)

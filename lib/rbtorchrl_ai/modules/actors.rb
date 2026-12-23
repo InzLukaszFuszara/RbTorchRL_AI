@@ -4,6 +4,7 @@ module RbTorchRLAI
   module Modules
     # Deterministyczna polityka: zapisuje wynik sieci jako akcję.
     class Actor < TensorDictModule
+      # Specyfikacja akcji albo nil.
       attr_reader :spec
 
       # spec: sprowadza akcje do dziedziny.
@@ -36,6 +37,8 @@ module RbTorchRLAI
     class ProbabilisticActor
       include ModuleState
 
+      # Moduł parametrów, specyfikacja akcji, klasa rozkładu oraz wpisy parametrów, akcji i logarytmu
+      # prawdopodobieństwa.
       attr_reader :param_module, :param_keys, :action_key, :log_prob_key, :spec, :distribution_class
 
       # in_keys to wpisy z parametrami rozkładu; nazwa wpisu jest nazwą argumentu konstruktora.
@@ -95,6 +98,7 @@ module RbTorchRLAI
     class QValueActor < TensorDictModule
       ACTION_SPACES = %i[one_hot categorical].freeze
 
+      # Rodzaj akcji (:categorical albo :one_hot) i wpis z maską dozwolonych akcji.
       attr_reader :action_space, :action_mask_key
 
       # spec: ustala action_space. action_mask_key: wpis bool z dozwolonymi akcjami. out_keys: inne nazwy wyników
@@ -109,6 +113,7 @@ module RbTorchRLAI
         raise ArgumentError, "Unknown action space #{@action_space.inspect}, expected one of #{ACTION_SPACES.inspect}"
       end
 
+      # Rodzaj akcji wynikający ze specyfikacji.
       def self.action_space_of(spec)
         case spec
         when Data::OneHot then :one_hot
@@ -142,6 +147,7 @@ module RbTorchRLAI
     # Wynik sieci ma kształt [*wsad, atomy, akcje], np. MLP z out_features: [51, 4]. Wpis :action_value
     # zawiera logarytmy prawdopodobieństw atomów.
     class DistributionalQValueActor < QValueActor
+      # Punkty rozkładu wartości.
       attr_reader :support
 
       # support: rosnące, równo oddalone wartości atomów, np. T.linspace(-10, 10, 51).

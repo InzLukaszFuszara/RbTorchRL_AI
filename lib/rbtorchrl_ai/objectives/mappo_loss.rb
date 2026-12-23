@@ -7,6 +7,7 @@ module RbTorchRLAI
     # Krytyk zwraca wartości [*wsad, agenci, 1], a przewagę liczy MultiAgentGAE. Przewaga jest standaryzowana osobno
     # dla każdego agenta. Nazwy wpisów pochodzą z aktora i krytyka; inną nagrodę wskazuje set_keys(reward: ...).
     class MAPPOLoss < ClipPPOLoss
+      # Normalizacja celów krytyka albo nil.
       attr_reader :value_norm
 
       # value_norm: Modules::PopArtValueNorm albo RunningValueNorm, normalizuje cel i wynik krytyka.

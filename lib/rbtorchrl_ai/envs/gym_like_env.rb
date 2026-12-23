@@ -8,6 +8,7 @@ module RbTorchRLAI
     #
     # Obserwacja jest tablicą, tensorem albo Hash. Akcja jest liczbą lub tablicą Ruby.
     class GymLikeEnv < EnvBase
+      # Obiekt o metodach reset i step z interfejsem Gymnasium.
       attr_reader :source
 
       # observation_spec: opis wpisu :observation albo Composite z kluczami obserwacji typu Hash.

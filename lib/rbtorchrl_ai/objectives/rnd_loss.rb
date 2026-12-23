@@ -6,6 +6,7 @@ module RbTorchRLAI
     #
     # Podaj sieci i obs_rms z Envs::RNDTransform. Błąd w poznanych stanach maleje, więc maleje też nagroda za nowość.
     class RNDLoss < LossModule
+      # Sieć uczona i losowa sieć docelowa.
       attr_reader :predictor_network, :target_network
 
       # update_fraction: część próbek użyta w każdym kroku.

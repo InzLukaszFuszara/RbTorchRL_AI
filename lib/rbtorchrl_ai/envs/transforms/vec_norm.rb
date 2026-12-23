@@ -8,8 +8,10 @@ module RbTorchRLAI
     class VecNorm < Transform
       Stats = Struct.new(:total, :squares, :weight)
 
+      # Waga dotychczasowych statystyk i statystyki poszczególnych wpisów.
       attr_reader :stats, :decay
 
+      # eps: najmniejsze odchylenie, przez które dzielone są wartości.
       def initialize(in_keys: %i[observation reward], out_keys: nil, decay: 0.9999, eps: 1e-2)
         super(in_keys: in_keys, out_keys: out_keys)
         @decay = decay
@@ -23,6 +25,7 @@ module RbTorchRLAI
         dict
       end
 
+      # Zatrzymuje aktualizację statystyk, np. na czas oceny polityki. enabled: false wznawia ją.
       def freeze_stats(enabled: true)
         @frozen_stats = enabled
         self

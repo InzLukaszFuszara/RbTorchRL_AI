@@ -4,12 +4,14 @@ module RbTorchRLAI
   class TensorDict
     # Zmiany kształtu wsadu. Wymiary cech tensorów pozostają bez zmian.
     module ShapeOps
+      # Zmienia kształt wsadu; pozostałe wymiary tensorów zostają.
       def reshape(*shape)
         shape = resolve_shape(shape.flatten)
         batch_apply(shape) { |tensor, features| tensor.reshape(shape + features) }
       end
       alias view reshape
 
+      # Powiela wsad do podanego kształtu bez kopiowania danych.
       def expand(*shape)
         shape = shape.flatten
         batch_apply(shape) { |tensor, features| tensor.expand(shape + features) }
@@ -20,11 +22,13 @@ module RbTorchRLAI
         reshape(numel)
       end
 
+      # Dodaje do wsadu wymiar 1.
       def unsqueeze(position)
         position = Ops.wrap(position, dim + 1)
         batch_apply(batch_size.dup.insert(position, 1)) { |tensor, _| tensor.unsqueeze(position) }
       end
 
+      # Usuwa z wsadu wymiar 1.
       def squeeze(position)
         position = Ops.wrap(position, dim)
         return self unless batch_size[position] == 1
@@ -33,6 +37,7 @@ module RbTorchRLAI
         batch_apply(shape) { |tensor, _| tensor.squeeze(position) }
       end
 
+      # Zamienia miejscami dwa wymiary wsadu.
       def transpose(first, second)
         first, second = [first, second].map { |position| Ops.wrap(position, dim) }
         shape = batch_size.dup

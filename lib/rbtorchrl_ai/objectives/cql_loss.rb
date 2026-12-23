@@ -11,6 +11,7 @@ module RbTorchRLAI
 
       # Czy total używa :loss_actor_bc zamiast :loss_actor.
       attr_accessor :behavior_cloning
+      # Logarytm mnożnika kary CQL przy with_lagrange: true.
       attr_reader :log_alpha_prime
 
       # num_random: liczba akcji losowanych na stan. deterministic_backup: pomija entropię w celu.

@@ -7,10 +7,13 @@ module RbTorchRLAI
     # Wpis :priority_weight zawiera wagi (p / p_min)**-beta korygujące obciążenie próbek
     # (Schaul i in., Prioritized Experience Replay).
     class PrioritizedSampler < Sampler
+      # Wykładnik priorytetów, liczba dodawana do priorytetu i największy dotychczasowy priorytet.
       attr_reader :alpha, :eps, :max_priority
       # Wykładnik wag, zwykle zwiększany do 1 w trakcie uczenia.
       attr_accessor :beta
 
+      # max_capacity: pojemność pamięci. alpha: wykładnik priorytetów, 0 daje losowanie jednostajne. beta: wykładnik
+      # wag. eps: liczba dodawana do każdego priorytetu.
       def initialize(max_capacity, alpha:, beta:, eps: 1e-8, seed: nil)
         super(seed: seed)
         raise ArgumentError, "alpha must not be negative, got #{alpha}" if alpha.negative?

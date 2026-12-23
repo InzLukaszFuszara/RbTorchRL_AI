@@ -32,6 +32,7 @@ module RbTorchRLAI
       end
       private_constant :RunningScale
 
+      # Sieci, liczba kroków planu i stany z ostatniego wywołania, wejście actor_loss.
       attr_reader :world_model, :policy_prior, :q_ensemble, :horizon, :latents
 
       # rho: waga kolejnych kroków. Współczynniki *_coef mnożą wpisy straty. scale_tau: tempo zmian skali wartości.
@@ -53,7 +54,9 @@ module RbTorchRLAI
       end
 
       def networks = [world_model, q_ensemble, policy_prior]
+      # Parametry modelu świata i sieci wartości.
       def model_parameters = [world_model, q_ensemble].flat_map(&:parameters)
+      # Parametry polityki.
       def policy_parameters = policy_prior.parameters
 
       def call(dict)

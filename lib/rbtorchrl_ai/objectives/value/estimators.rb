@@ -11,6 +11,7 @@ module RbTorchRLAI
                        done: :done, terminated: :terminated, steps_to_next_obs: :steps_to_next_obs,
                        sample_log_prob: :action_log_prob }.freeze
 
+      # Współczynnik dyskontowania, sieć wartości i nazwy używanych wpisów.
       attr_reader :gamma, :value_network, :tensor_keys
 
       # average: normalizuje przewagę. differentiable: przepuszcza gradient przez wartości.
@@ -23,6 +24,7 @@ module RbTorchRLAI
         set_keys(**keys)
       end
 
+      # Zmienia nazwy używanych wpisów.
       def set_keys(**keys)
         unknown = keys.keys - tensor_keys.keys
         raise ArgumentError, "Unknown keys #{unknown.inspect}, expected #{tensor_keys.keys.inspect}" if unknown.any?
@@ -126,6 +128,7 @@ module RbTorchRLAI
 
     # Cel TD(lambda).
     class TDLambdaEstimator < ValueEstimator
+      # Waga dłuższych sum nagród, od 0 do 1.
       attr_reader :lmbda
 
       def initialize(gamma:, lmbda:, **options)
@@ -142,6 +145,7 @@ module RbTorchRLAI
 
     # Uogólniony estymator przewagi (Schulman i in., GAE).
     class GAE < ValueEstimator
+      # Waga dłuższych sum nagród, od 0 do 1.
       attr_reader :lmbda
 
       def initialize(gamma:, lmbda:, **options)
@@ -181,6 +185,7 @@ module RbTorchRLAI
 
     # V-trace dla danych zebranych przez starszą politykę. Wymaga wpisu z logarytmem prawdopodobieństwa akcji.
     class VTrace < ValueEstimator
+      # Polityka, dla której liczona jest wartość.
       attr_reader :actor
 
       # actor: bieżąca polityka z metodą dist.

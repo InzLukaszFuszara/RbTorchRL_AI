@@ -9,8 +9,11 @@ module RbTorchRLAI
     class ACTModel < T::Nn::Module
       extend Rebuildable
 
+      # Liczba akcji zwracanych naraz.
       attr_reader :chunk_size
 
+      # hidden_dim: szerokość transformera. latent_dim: długość zmiennej ukrytej. dim_feedforward: szerokość warstw
+      # między blokami uwagi.
       def initialize(obs_dim, action_dim, chunk_size:, hidden_dim: 256, num_heads: 8, num_encoder_layers: 4,
                      num_decoder_layers: 7, latent_dim: 32, dropout: 0.1, dim_feedforward: 4 * hidden_dim)
         super('ACTModel')

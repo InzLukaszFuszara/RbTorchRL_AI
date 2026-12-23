@@ -18,10 +18,21 @@ class ReadmeTest < TorchTest
                  output
   end
 
+  # Oczekiwane wyniki są w komentarzach za wywołaniami p.
+  Dir[File.join(__dir__, '..', 'docs', 'tutorial-*.md')].each do |path|
+    define_method(:"test_#{File.basename(path, '.md').tr('-', '_')}") do
+      examples = File.read(path, encoding: 'UTF-8').scan(/^```ruby\n(.*?)^```/m).flatten
+      expected = examples.join.lines.grep(/^p /).map { |line| line.split(' # ').last.strip }
+      output, = capture_io { Module.new.module_eval(examples.join("\n"), path) }
+      refute_empty expected
+      assert_equal expected, output.lines.map(&:strip)
+    end
+  end
+
   def test_every_link_to_a_file_exists
-    %w[README.md ROADMAP.md].each do |name|
-      links = File.read(File.join(__dir__, '..', name), encoding: 'UTF-8').scan(/\]\(([^)#:]+)\)/).flatten
-      links.each { |link| assert_path_exists File.join(__dir__, '..', link) }
+    Dir[File.join(__dir__, '..', '{.,docs}', '*.md')].each do |path|
+      links = File.read(path, encoding: 'UTF-8').scan(/\]\(([^)#:]+)(?:#[^)]*)?\)/).flatten
+      links.each { |link| assert_path_exists File.join(File.dirname(path), link) }
     end
   end
 end

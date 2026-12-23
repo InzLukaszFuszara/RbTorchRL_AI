@@ -15,10 +15,12 @@ module RbTorchRLAI
         @nodes = Array.new(2 * @capacity, identity)
       end
 
+      # Wartość liścia.
       def [](index)
         @nodes[@capacity + index]
       end
 
+      # Zmienia liść i wyniki wszystkich węzłów nad nim.
       def []=(index, value)
         node = @capacity + index
         @nodes[node] = value

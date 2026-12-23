@@ -8,6 +8,7 @@ module RbTorchRLAI
         LOG_SQRT_2PI = 0.5 * Math.log(2 * Math::PI)
         private_constant :LOG_SQRT_2PI
 
+        # Średnia i odchylenie standardowe.
         attr_reader :loc, :scale
 
         # tanh_loc: ogranicza średnią do przedziału (-upscale, upscale).

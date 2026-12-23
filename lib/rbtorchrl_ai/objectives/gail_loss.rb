@@ -7,6 +7,7 @@ module RbTorchRLAI
     # Wpisy :action i :observation pochodzą od eksperta, a :collector_action i :collector_observation od polityki.
     # Sieć zapisuje we wpisie :d_logits prawdopodobieństwo z przedziału (0, 1), że dane są od eksperta.
     class GAILLoss < LossModule
+      # Uczony dyskryminator.
       attr_reader :discriminator_network
 
       # gp_lambda: waga kary za odchylenie normy gradientu od 1, używanej przy use_grad_penalty: true.

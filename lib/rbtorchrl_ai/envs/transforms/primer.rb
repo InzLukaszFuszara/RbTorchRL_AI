@@ -8,6 +8,7 @@ module RbTorchRLAI
     #
     # Wartość z :next zapisana przez politykę przechodzi do następnego kroku; gdy jej brak, pozostaje poprzednia.
     class TensorDictPrimer < Transform
+      # Specyfikacja dodawanych wpisów.
       attr_reader :primers
 
       # primers: Hash { klucz => specyfikacja } z kształtem bez wsadu środowiska.

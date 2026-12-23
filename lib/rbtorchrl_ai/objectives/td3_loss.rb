@@ -6,6 +6,7 @@ module RbTorchRLAI
     #
     # Opóźnioną aktualizację aktora uzyskasz, licząc actor_loss co kilka wywołań value_loss.
     class TD3Loss < ActorCriticLoss
+      # Docelowa polityka.
       attr_reader :target_actor_network
 
       # Granice akcji podaje action_spec (Bounded) albo bounds: [low, high].

@@ -11,6 +11,7 @@ module RbTorchRLAI
       #
       # Wpis [:params, :move] zawiera parametry rozkładu akcji :move, a akcja trafia do [:action, :move].
       class Composite < Distribution
+        # Rozkłady poszczególnych akcji i kształt wsadu.
         attr_reader :parts, :batch_size
 
         # options: { nazwa => dodatkowe argumenty rozkładu }.

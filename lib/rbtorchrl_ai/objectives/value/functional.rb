@@ -25,6 +25,7 @@ module RbTorchRLAI
         reward + (next_value * ~terminated * gamma)
       end
 
+      # Przewaga: cel TD(0) minus wartość stanu.
       def td0_advantage_estimate(gamma, value, next_value, reward, _done, terminated)
         check_shapes(value, next_value)
         td0_return_estimate(gamma, next_value, reward, terminated) - value
@@ -35,6 +36,7 @@ module RbTorchRLAI
         td_lambda_return_estimate(gamma, 1.0, next_value, reward, done, terminated, time_dim: time_dim)
       end
 
+      # Przewaga: cel TD(1) minus wartość stanu.
       def td1_advantage_estimate(gamma, value, next_value, reward, done, terminated = done, time_dim: -2)
         check_shapes(value, next_value)
         td1_return_estimate(gamma, next_value, reward, done, terminated, time_dim: time_dim) - value
@@ -50,6 +52,7 @@ module RbTorchRLAI
         discounted_sum(gains + last_value(following, discount, time_dim), discount, time_dim)
       end
 
+      # Przewaga: cel TD(lambda) minus wartość stanu.
       def td_lambda_advantage_estimate(gamma, lmbda, value, next_value, reward, done, terminated = done, time_dim: -2)
         check_shapes(value, next_value)
         td_lambda_return_estimate(gamma, lmbda, next_value, reward, done, terminated, time_dim: time_dim) - value

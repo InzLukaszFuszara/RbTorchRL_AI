@@ -269,6 +269,7 @@ module RbTorchRLAI
 
     # Uczenie krytyka Dreamer V3 na imagined_data, a przez replay_value_loss także na zebranych danych.
     class DreamerV3ValueLoss < LossModule
+      # Krytyk uczony i docelowy.
       attr_reader :value_model, :target_value_model
 
       # value_loss: :two_hot porównuje logity :state_value_logits z zapisem celu, a :symlog_mse same wartości.
@@ -343,6 +344,7 @@ module RbTorchRLAI
     # detach_output: false, gdy replay_value_loss_weight > 0, bo ta strata uczy także model świata.
     # Stany modelu dla tej sekwencji są potem w model_loss.world_data.
     class DreamerV3Loss < LossModule
+      # Straty modelu, polityki i krytyka.
       attr_reader :model_loss, :actor_loss, :value_loss
 
       # continuation_horizon i lmbda dotyczą krytyka na zebranych danych.
@@ -362,6 +364,7 @@ module RbTorchRLAI
       end
 
       def networks = parts.flat_map(&:networks)
+      # Pary sieci uczonych i docelowych wszystkich strat.
       def target_pairs = parts.flat_map(&:target_pairs)
 
       def call(dict)

@@ -18,6 +18,7 @@ module RbTorchRLAI
       # Punkty rozkładu w kolejności rosnącej.
       attr_reader :bins
 
+      # bins: rosnące punkty rozkładu, tensor 1D.
       def initialize(bins)
         raise ArgumentError, "num_bins must be at least 2, got #{bins.size(0)}" if bins.size(0) < 2
 
@@ -26,6 +27,7 @@ module RbTorchRLAI
         @high = bins.select(0, -1).item
       end
 
+      # Liczba punktów.
       def num_bins = bins.size(0)
 
       # Rozkład [..., num_bins] dla liczb [..., 1]. Liczby spoza zakresu trafiają do skrajnego punktu.
@@ -69,6 +71,7 @@ module RbTorchRLAI
       RANGE = 20.0
       private_constant :RANGE
 
+      # num_bins: liczba punktów.
       def initialize(num_bins = 255)
         half = num_bins / 2
         step = 2 * RANGE / (num_bins - 1)
@@ -89,12 +92,14 @@ module RbTorchRLAI
 
     # Punkty TD-MPC2: równe odstępy między vmin i vmax w skali symlog.
     class SymlogTwoHot < TwoHot
+      # vmin i vmax: granice w skali symlog.
       def initialize(num_bins: 101, vmin: -10.0, vmax: 10.0)
         raise ArgumentError, "vmax must be greater than vmin, got #{vmin} and #{vmax}" unless vmax > vmin
 
         super(T.linspace(vmin, vmax, num_bins))
       end
 
+      # Średnia rozkładu [..., num_bins] w zwykłej skali, o kształcie [..., 1].
       def decode(logits)
         follow(logits)
         Modules.symexp((T.softmax(logits, -1) * bins).sum([-1], true))

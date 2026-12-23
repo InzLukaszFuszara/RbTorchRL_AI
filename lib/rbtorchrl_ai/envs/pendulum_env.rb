@@ -9,6 +9,7 @@ module RbTorchRLAI
     class PendulumEnv < EnvBase
       PARAMS = { g: 10.0, m: 1.0, l: 1.0, dt: 0.05, max_speed: 8.0, max_torque: 2.0 }.freeze
 
+      # Stałe fizyczne wahadła.
       attr_reader :params
 
       # params zmienia stałe fizyczne z PARAMS.
