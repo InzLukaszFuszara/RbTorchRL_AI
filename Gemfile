@@ -6,4 +6,5 @@ gemspec
 
 gem 'minitest', '~> 5.20'
 gem 'rake', '~> 13.0'
+gem 'rdoc', require: false # od Ruby 4.0 poza biblioteką standardową
 gem 'rubocop', '~> 1.93', require: false

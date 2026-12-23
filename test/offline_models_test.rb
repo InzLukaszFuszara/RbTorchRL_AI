@@ -165,7 +165,11 @@ class OfflineModelsTest < TorchTest
     T::NoGradGuard.new { each_pair(actor, reference['weights']) { |parameter, value| parameter.copy_(value) } }
     input = Reference.tensors(reference['input'])
     losses = without_noise { loss.call(TensorDict.new(input, input[:observation].sizes[0...-1])) }
-    reference['output'].each { |key, entry| assert_close Reference.tensor(entry), losses[key], key, tolerance: 1e-4 }
+    reference['output'].each do |key, entry|
+      expected = Reference.tensor(entry)
+      # Strata rzędu 4000 ma w float32 krok 0.0005, więc wynik zależy od procesora na ostatnich cyfrach.
+      assert_close expected, losses[key], key, tolerance: [1e-4, 1e-6 * expected.abs.max.item].max
+    end
     loss.total(losses).backward
     each_pair(actor, reference['grads']) do |parameter, value, key|
       # Duże gradienty mają błąd zaokrągleń float32 proporcjonalny do wartości.
