@@ -7,7 +7,7 @@
 
 ## 1.0.0
 
-Pierwsza wersja wydana na rubygems.org. Kod działa tak samo jak w 0.12.0.
+Wydana 2026-12-23, pierwsza wersja na rubygems.org. Kod działa tak samo jak w 0.12.0.
 
 - [Zasady wersji](docs/wersje.md): co należy do publicznego API i jak będzie się zmieniać.
 - [Lista klas TorchRL](docs/zgodnosc.md) z odpowiednikami w Ruby i powodami pominięć.
