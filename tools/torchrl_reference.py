@@ -1,7 +1,7 @@
 """Zapisuje wyniki oryginalnej biblioteki TorchRL, z którymi porównują się testy Ruby.
 
 Użycie: python3 -B tools/torchrl_reference.py test/fixtures/torchrl.json
-Wymaga: pip install torch==2.15.0 torchrl==0.15.0 tensordict pillow; pip install --no-deps torchvision==0.29.2
+Wymaga: pip install torch==2.15.0 torchrl==0.15.0 tensordict pillow transformers; pip install --no-deps torchvision==0.29.2
 
 Szum losowy (torch.normal, randn_like, uniform_) jest zastąpiony zerami, a testy Ruby robią to samo, więc wyniki
 metod losowych (SAC, TD3) można porównać bezpośrednio. Wagi sieci docelowych to połowa wag uczonych.
@@ -23,6 +23,10 @@ from torchrl.envs.transforms import BurnInTransform
 from torchrl.modules import (Actor, BatchRenorm1d, DistributionalQValueActor, GRUModule, IndependentNormal, LSTMModule,
                              MaskedCategorical, MLP, set_recurrent_mode,
                              ProbabilisticActor, QValueActor, TanhNormal, TruncatedNormal, ValueOperator)
+from torchrl.envs.utils import ExplorationType, set_exploration_type
+from torchrl.modules import DiffusionActor, DTActor, FlowMatchingPolicy, OneStepPolicy, OnlineDTActor
+from torchrl.modules.models.act import ACTModel
+from torchrl.modules.tensordict_module.actors import DecisionTransformerInferenceWrapper
 from torchrl.modules.distributions import OneHotCategorical, Ordinal
 from torchrl import objectives as obj
 from torchrl.objectives.value import functional as vf
@@ -452,6 +456,95 @@ def data_cases():
             "pendulum": {"th": step["th"].item(), "thdot": step["thdot"].item(), "reward": step["reward"].item()}}
 
 
+def network_state(module):
+    """Wagi modułu i ich gradienty pod nazwami z Pythona."""
+    return {"weights": plain(module.state_dict()),
+            "grads": plain({k: p.grad for k, p in module.named_parameters() if p.grad is not None})}
+
+
+def sequence(length):
+    return TensorDict({"observation": torch.randn(BATCH, length, OBS), "action": torch.rand(BATCH, length, ACT) - 0.5,
+                       "return_to_go": torch.randn(BATCH, length, 1)}, [BATCH, length])
+
+
+def copy_grads(loss, module):
+    """Kopiuje gradienty z parametrów funkcji straty do modułu."""
+    params = loss.actor_network_params.flatten_keys(".")
+    for key, parameter in module.named_parameters():
+        parameter.grad = params[key].grad
+
+
+def decision_transformer_cases():
+    config = {"n_embd": 8, "n_layer": 2, "n_head": 2, "n_inner": 16, "activation": "relu", "n_positions": 30,
+              "resid_pdrop": 0.0, "attn_pdrop": 0.0}
+    keys = ["observation", "action", "return_to_go"]
+    data, result = sequence(5), {}
+    actor = TensorDictModule(DTActor(OBS, ACT, config), in_keys=keys, out_keys=["action"])
+    params = TensorDictModule(OnlineDTActor(OBS, ACT, config), in_keys=keys, out_keys=["loc", "scale"])
+    online = ProbabilisticActor(params, in_keys=["loc", "scale"], distribution_class=TanhNormal).eval()
+    inferred = DecisionTransformerInferenceWrapper(actor.eval(), inference_context=3)(data.clone())["action"]
+    losses = {"dt": (obj.DTLoss(actor), actor),
+              "online_dt": (obj.OnlineDTLoss(online, alpha_init=0.5, target_entropy=-2.0), online)}
+    for name, (loss, network) in losses.items():
+        out = loss(data.clone())
+        sum(v for k, v in out.items() if k.startswith("loss")).backward()
+        copy_grads(loss, network)
+        result[name] = {"input": plain(data), "output": plain(out), **network_state(network)}
+    result["dt"]["inferred"] = plain(inferred)
+    result["online_dt"]["log_alpha_grad"] = plain(losses["online_dt"][0].log_alpha.grad)
+    return result
+
+
+def generative_cases():
+    data = sequence(5)
+    diffusion = DiffusionActor(ACT, score_network=mlp(OBS + ACT + 1, ACT), num_steps=10)
+    loss = obj.DiffusionBCLoss(diffusion)
+    out = loss(data.clone())
+    out["loss_diffusion_bc"].backward()
+    copy_grads(loss, diffusion)
+    with torch.no_grad(), set_exploration_type(ExplorationType.DETERMINISTIC):
+        sample = diffusion(data.clone())["action"]
+    result = {"diffusion_bc": {"input": plain(data), "output": plain(out), "inferred": plain(sample),
+                               **network_state(diffusion)}}
+    model = ACTModel(OBS, ACT, 4, hidden_dim=8, nheads=2, num_encoder_layers=1, num_decoder_layers=2, latent_dim=3,
+                     dropout=0.0)
+    actor = TensorDictModule(model, in_keys=["observation", "action_chunk"], out_keys=["action_pred", "mu", "log_var"])
+    batch = TensorDict({"observation": torch.randn(BATCH, OBS), "action_chunk": torch.randn(BATCH, 4, ACT)}, [BATCH])
+    loss = obj.ACTLoss(actor, kl_weight=2.0)
+    loss.set_keys(action_chunk="action_chunk")
+    out = loss(batch.clone())
+    out["loss_act"].backward()
+    copy_grads(loss, actor)
+    result["act"] = {"input": plain(batch), "output": plain(out), "inferred": plain(model(batch["observation"])[0]),
+                     **network_state(actor)}
+    return result
+
+
+def fql_cases():
+    torch.Tensor.normal_ = lambda self, *args, **kw: self.zero_()
+
+    def build(**options):
+        flow = FlowMatchingPolicy(mlp(OBS + ACT + 1, ACT), ACT, num_steps=4)
+        actor = OneStepPolicy(mlp(OBS + ACT, ACT), ACT)
+        return run(obj.FQLLoss(flow, actor, qnet(), **options),
+                   transitions(torch.rand(BATCH, TIME, ACT) - 0.5),
+                   ["actor_network", "qvalue_network", "flow_policy"], ["qvalue_network"], ("td0", {"gamma": 0.9}))
+    return {"fql": build(alpha=3.0), "fql_min": build(q_aggregation="min", normalize_q_loss=True)}
+
+
+def action_chunk_case():
+    data = transitions(torch.randn(BATCH, TIME, ACT))
+    out = tr.ActionChunkTransform(3, chunk_key="action_chunk")(data.clone())
+    return {"input": plain(data), "output": plain(out.select("action_chunk", "action_is_pad"))}
+
+
+def offline_cases():
+    """Decision Transformer, dyfuzja, ACT i FQL. Szum to zero, czas 0.5, a krok dyfuzji to połowa liczby kroków."""
+    torch.rand_like = lambda x, **kw: torch.full_like(x, 0.5)
+    torch.randint = lambda low, high, size, **kw: torch.full(tuple(size), high // 2)
+    return {**decision_transformer_cases(), **generative_cases(), "action_chunk": action_chunk_case()}
+
+
 def main():
     torch.manual_seed(0)
     functional = functional_cases()
@@ -465,6 +558,8 @@ def main():
     result["batch_renorm"] = batch_renorm_case()
     result["recurrent"] = recurrent_cases()
     result["images"], result["actions"], result["tic_tac_toe"] = image_cases(), action_cases(), tic_tac_toe_cases()
+    result["offline"] = offline_cases()
+    result["losses"].update(fql_cases())
     with open(sys.argv[1], "w", encoding="utf-8") as file:
         json.dump(result, file)
 

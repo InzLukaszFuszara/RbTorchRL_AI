@@ -107,7 +107,7 @@ module RbTorchRLAI
         @lock.synchronize do
           raise 'Cannot save an empty buffer' if empty?
 
-          storage.get((0...size).to_a).save(File.join(directory, 'storage.pt'))
+          storage.save(directory)
           state = TensorDict.new(sampler.state_dict).set(:cursor, T.tensor(writer.cursor, dtype: :int64))
           state.save(File.join(directory, 'state.pt'))
         end
@@ -116,10 +116,9 @@ module RbTorchRLAI
 
       # Odtwarza bufor zapisany przez save. Używaj wyłącznie zaufanych plików.
       def load(directory)
-        data = TensorDict.load(File.join(directory, 'storage.pt'))
         state = TensorDict.load(File.join(directory, 'state.pt'))
         clear
-        extend(data)
+        Storage.each_saved(directory) { |part| extend(part) }
 
         writer.cursor = state.delete(:cursor).item if writer.respond_to?(:cursor=)
         sampler.load_state_dict(state.to_h)

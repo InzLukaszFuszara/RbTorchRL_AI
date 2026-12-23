@@ -15,7 +15,7 @@ opublikowany na rubygems.org, więc zbuduj go z repozytorium:
 
 ```sh
 gem build rbtorchrl_ai.gemspec
-gem install rbtorchrl_ai-0.5.0.gem
+gem install rbtorchrl_ai-0.6.0.gem
 ```
 
 ## Pierwsze kroki
@@ -62,6 +62,7 @@ wątku CPU. Inne ziarno daje inny wynik, a DQN waha się najbardziej.
 | `ruby -Ilib examples/crossq_pendulum.rb` | 10 000 | 105 s | średnia suma nagród -129 |
 | `ruby -Ilib examples/recurrent_ppo_cartpole.rb` | 100 000 | 54 s | bez prędkości w obserwacji: średnio 500 z 500 kroków, a sieć bez pamięci 42 |
 | `ruby -Ilib examples/dqn_pixels_catch.rb` | 20 000 | 29 s | z obrazu: 100% złapanych piłek, losowa polityka 24% |
+| `ruby -Ilib examples/offline_iql_pendulum.rb` | 0, zbiór 40 000 kroków | 77 s | średnia suma nagród -135, w zbiorze -1084, a klonowanie zachowania -1443 |
 
 Przykład `parallel_ppo_gymnasium.rb` zbiera dane w czterech procesach i wymaga Pythona z Gymnasium i MuJoCo. Dla
 `Hopper-v5` po 200 000 kroków średnia suma nagród wzrosła z 9 do 1597 w 252 s.
@@ -71,10 +72,10 @@ Przykład `parallel_ppo_gymnasium.rb` zbiera dane w czterech procesach i wymaga 
 | Moduł | Zawartość |
 | --- | --- |
 | `TensorDict` | zagnieżdżone klucze, indeksowanie, zmiana kształtu, `stack`, `cat`, zapis na dysk |
-| `Data` | specyfikacje: `Unbounded`, `Bounded`, `Categorical`, `OneHot`, `MultiCategorical`, `MultiOneHot`, `Binary`, `Composite`; `ReplayBuffer` i `PrioritizedReplayBuffer`; próbkowanie losowe, bez zwracania, priorytetowe i fragmentami trajektorii; `MultiStep`, `BurnInTransform` |
+| `Data` | specyfikacje: `Unbounded`, `Bounded`, `Categorical`, `OneHot`, `MultiCategorical`, `MultiOneHot`, `Binary`, `Composite`; `ReplayBuffer` i `PrioritizedReplayBuffer`; próbkowanie losowe, bez zwracania, priorytetowe i fragmentami trajektorii; `LazyMemmapStorage`, `ReplayBufferEnsemble`, `Datasets` (Minari i D4RL); `MultiStep`, `BurnInTransform`, `ActionChunkTransform` |
 | `Envs` | `PendulumEnv`, `CartPoleEnv`, `TicTacToeEnv`, `CatchEnv` (obserwacja jest obrazem), `SerialEnv`, `ParallelEnv`, `GymnasiumEnv`, `GymLikeEnv` (dla obiektów Ruby z interfejsem Gymnasium), `TransformedEnv` i 38 transformacji, `check_env_specs`, `step_mdp` |
-| `Modules` | `MLP`, `ConvNet`, `DuelingMLP`, `NoisyLinear`, `LSTMModule`, `GRUModule`, `BatchRenorm1d`, `Actor`, `ValueOperator`, `ProbabilisticActor`, `QValueActor`, `DistributionalQValueActor`; rozkłady `IndependentNormal`, `TanhNormal`, `TruncatedNormal`, `Ordinal`, `Composite`, `Categorical`, `OneHotCategorical`, `Delta`; eksploracja epsilon-zachłanna, gaussowska i Ornsteina-Uhlenbecka |
-| `Objectives` | DQN, Double DQN i C51, DDPG, TD3, TD3+BC, SAC, dyskretny SAC, REDQ, CrossQ, TQC, CQL i IQL (także dla akcji dyskretnych), REINFORCE, A2C, PPO (podstawowe, z obcinaniem, z karą KL), BC; estymatory TD(0), TD(1), TD(lambda), GAE i V-trace; `SoftUpdate`, `HardUpdate` |
+| `Modules` | `MLP`, `ConvNet`, `DuelingMLP`, `NoisyLinear`, `LSTMModule`, `GRUModule`, `BatchRenorm1d`, `Actor`, `ValueOperator`, `ProbabilisticActor`, `QValueActor`, `DistributionalQValueActor`, `DecisionTransformer`, `DTActor`, `OnlineDTActor`, `DiffusionActor`, `FlowMatchingPolicy`, `OneStepPolicy`, `ACTModel`; rozkłady `IndependentNormal`, `TanhNormal`, `TruncatedNormal`, `Ordinal`, `Composite`, `Categorical`, `OneHotCategorical`, `Delta`; eksploracja epsilon-zachłanna, gaussowska i Ornsteina-Uhlenbecka |
+| `Objectives` | DQN, Double DQN i C51, DDPG, TD3, TD3+BC, SAC, dyskretny SAC, REDQ, CrossQ, TQC, CQL i IQL (także dla akcji dyskretnych), REINFORCE, A2C, PPO (podstawowe, z obcinaniem, z karą KL), BC, Decision Transformer (`DTLoss`, `OnlineDTLoss`), `DiffusionBCLoss`, `FQLLoss`, `ACTLoss`; estymatory TD(0), TD(1), TD(lambda), GAE i V-trace; `SoftUpdate`, `HardUpdate` |
 | `Collectors`, `Trainers`, `Record` | `Collector`, `MultiSyncCollector`, `MultiAsyncCollector`, `split_trajectories`, `Trainer` ze zdarzeniami i zapisem stanu, `CSVLogger`, `ConsoleLogger` |
 
 ## Własna sieć
@@ -166,12 +167,39 @@ env.close
 Obsługiwane są przestrzenie `Discrete`, `Box`, `MultiDiscrete`, `MultiBinary` oraz, w obserwacjach, `Dict`. Most
 sprawdzono z Gymnasium 1.4.0: `CartPole-v1` daje tę samą trajektorię co `CartPoleEnv` z różnicą poniżej 1e-6.
 
+## Uczenie offline i duże bufory
+
+`LazyMemmapStorage` trzyma dane w plikach mapowanych do pamięci, więc bufor może być większy niż RAM. Inny program
+otworzy te same pliki przez `open`. `ReplayBufferEnsemble` losuje partie z kilku buforów naraz.
+
+```ruby
+offline = RL::Data::ReplayBuffer.new(storage: RL::Data::LazyMemmapStorage.new(10_000)) # directory: 'bufor' zachowa pliki
+online = RL::Data::ReplayBuffer.new(storage: RL::Data::LazyTensorStorage.new(10_000))
+env = RL::Envs::PendulumEnv.new(batch_size: [4])
+[offline, online].each { |buffer| buffer.extend(env.rollout(50).flatten) }
+
+mixed = RL::Data::ReplayBufferEnsemble.new(offline, online, batch_size: 32, fractions: [0.75, 0.25])
+p mixed.sample[:buffer_ids].sum.item # 8 elementów z bufora numer 1
+```
+
+`Data::Datasets` zamienia gotowe zbiory na pliki `LazyMemmapStorage`. Robi to osobny proces Pythona z pakietem `minari`
+albo `h5py`. Kolejne uruchomienia czytają gotowe pliki i nie potrzebują Pythona:
+
+```rb
+storage = RL::Data::Datasets.minari('mujoco/hopper/medium-v0', directory: 'dane/hopper', download: true)
+storage = RL::Data::Datasets.d4rl('hopper_medium-v2.hdf5', directory: 'dane/hopper-d4rl')
+buffer = RL::Data::ReplayBuffer.new(storage: storage, batch_size: 256)
+```
+
+Most sprawdzono z Minari 0.6.0 i h5py 3.16.0 na zbiorach utworzonych lokalnie, bez pobierania z serwera Minari.
+
 ## Zgodność z TorchRL
 
 Plik `test/fixtures/torchrl.json` zawiera wyniki oryginalnego TorchRL 0.15.0 z torch 2.15.0. Testy porównują z nim
-26 wariantów funkcji straty (wartości, gradienty wszystkich wag i priorytety), estymatory wartości, rozkłady,
+32 warianty funkcji straty (wartości, gradienty wszystkich wag i priorytety), estymatory wartości, rozkłady,
 LSTM i GRU w obu trybach, rekurencyjne PPO, `split_trajectories`, transformacje obrazów i akcji, `TicTacToeEnv`,
-`MultiStep` i `PendulumEnv`. Dopuszczalna różnica wynosi 1e-4, a dla `MultiStep` i wahadła 1e-5.
+`ActionChunkTransform`, `MultiStep` i `PendulumEnv`. Dopuszczalna różnica wynosi 1e-4, dla gradientów Decision
+Transformera, dyfuzji i ACT większych od 1 jest względna, a dla `MultiStep` i wahadła 1e-5.
 
 Świadome różnice:
 
@@ -199,6 +227,12 @@ LSTM i GRU w obu trybach, rekurencyjne PPO, `split_trajectories`, transformacje 
   `Modules.with_exploration_type(:deterministic) { ... }`.
 - `MultiSyncCollector` i `MultiAsyncCollector` domyślnie przekazują bieżące wagi przed każdą partią. W TorchRL
   odpowiada za to opcja `update_at_each_batch`, domyślnie wyłączona.
+- `DecisionTransformer` ma własną implementację GPT-2, więc nie wymaga pakietu Transformers. Opcje podaje się jako
+  argumenty, np. `hidden_size:` zamiast `n_embd`.
+- `ReplayBufferEnsemble` zwraca jedną płaską partię z domyślnie równym udziałem buforów. TorchRL domyślnie losuje bufory
+  i dodaje do partii osobny wymiar.
+- `ACTLoss#total` zwraca `loss_act`, bo pozostałe wpisy to jego składniki.
+- `FQLLoss` ogranicza akcje do granic `low` i `high` polityki, a nie zawsze do przedziału od -1 do 1.
 - `CartPoleEnv` nie ma odpowiednika w TorchRL, który korzysta z Gymnasium. Równania i progi są takie jak w `CartPole-v1`.
 
 ## Rozwój
@@ -209,7 +243,8 @@ bundle exec rake            # testy i RuboCop
 ```
 
 Dane wzorcowe odtworzysz poleceniem `python3 -B tools/torchrl_reference.py test/fixtures/torchrl.json` po instalacji
-pakietów `torch==2.15.0`, `torchrl==0.15.0`, `tensordict==0.15.7` i `pillow` oraz `torchvision==0.29.2` z opcją `--no-deps`.
+pakietów `torch==2.15.0`, `torchrl==0.15.0`, `tensordict==0.15.7`, `transformers` i `pillow` oraz
+`torchvision==0.29.2` z opcją `--no-deps`.
 
 ## Licencja
 

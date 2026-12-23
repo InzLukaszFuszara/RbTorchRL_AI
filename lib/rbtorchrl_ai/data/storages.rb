@@ -4,6 +4,11 @@ module RbTorchRLAI
   module Data
     # Pamięć bufora powtórek. Klasa bazowa.
     class Storage
+      # Nazwy kopii w katalogu zapisanego bufora: archiwum i pliki LazyMemmapStorage.
+      ARCHIVE = 'storage.pt'
+      FILES = 'storage.memmap'
+      private_constant :ARCHIVE, :FILES
+
       attr_reader :max_size, :size
 
       def initialize(max_size)
@@ -20,6 +25,7 @@ module RbTorchRLAI
 
         write(indices, dict)
         @size = [size, indices.max + 1].max
+        store_size
       end
 
       # Słownik z elementami spod wskazanych pozycji.
@@ -37,6 +43,26 @@ module RbTorchRLAI
       def clear
         @size = 0
       end
+
+      # Zapisuje elementy do katalogu.
+      def save(directory)
+        FileUtils.rm_rf(File.join(directory, FILES))
+        get((0...size).to_a).save(File.join(directory, ARCHIVE))
+      end
+
+      # Podaje kolejne części danych zapisanych przez save dowolnego rodzaju pamięci.
+      def self.each_saved(directory, rows: 10_000)
+        files = File.join(directory, FILES)
+        return yield(TensorDict.load(File.join(directory, ARCHIVE))) unless LazyMemmapStorage.exist?(files)
+
+        saved = LazyMemmapStorage.open(files)
+        (0...saved.size).each_slice(rows) { |indices| yield saved.get(indices) }
+      end
+
+      private
+
+      # Miejsce na zapamiętanie nowego rozmiaru poza obiektem.
+      def store_size; end
     end
 
     # Przechowuje osobny TensorDict na element. Kształty elementów przy odczycie muszą być zgodne.
